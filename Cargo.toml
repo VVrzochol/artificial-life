@@ -1,0 +1,15 @@
+﻿[package]
+name = "af_1"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "af_1"
+path = "src/lib.rs"
+
+[[bin]]
+name = "af_1"
+path = "src/main.rs"
+
+[dependencies]
+bevy = "0.18"
