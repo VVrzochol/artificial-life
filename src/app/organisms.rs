@@ -137,22 +137,26 @@ fn place_pupil(
     ];
 
     // Rotate pattern based on direction
+    // Up has pupils at center (1,1) and top-middle (1,0)
+    // Right (90° CW): center (1,1) and right-middle (2,1)
+    // Down (180°): center (1,1) and bottom-middle (1,2)
+    // Left (270° CW): center (1,1) and left-middle (0,1)
     let pattern: [(i32, i32, bool); 9] = match dir % 4 {
-        0 => pattern_up, // up
-        1 => [ // right (90° CW)
-            (2, 0, false), (2, 1, false), (2, 2, false),
-            (1, 0, false), (1, 1, true),  (1, 2, true),
-            (0, 0, false), (0, 1, false), (0, 2, false),
+        0 => pattern_up, // up: center + top-middle
+        1 => [ // right: center + right-middle
+            (0, 0, false), (1, 0, false), (2, 0, false),
+            (0, 1, false), (1, 1, true),  (2, 1, true),
+            (0, 2, false), (1, 2, false), (2, 2, false),
         ],
-        2 => [ // down (180°)
-            (2, 2, false), (1, 2, true),  (0, 2, false),
-            (2, 1, false), (1, 1, true),  (0, 1, false),
-            (2, 0, false), (1, 0, false), (0, 0, false),
+        2 => [ // down: center + bottom-middle
+            (0, 0, false), (1, 0, false), (2, 0, false),
+            (0, 1, false), (1, 1, true),  (2, 1, false),
+            (0, 2, false), (1, 2, true),  (2, 2, false),
         ],
-        _ => [ // left (270° CW)
-            (0, 2, false), (0, 1, false), (0, 0, false),
-            (1, 2, true),  (1, 1, true),  (1, 0, false),
-            (2, 2, false), (2, 1, false), (2, 0, false),
+        _ => [ // left: center + left-middle
+            (0, 0, false), (1, 0, false), (2, 0, false),
+            (0, 1, true),  (1, 1, true),  (2, 1, false),
+            (0, 2, false), (1, 2, false), (2, 2, false),
         ],
     };
 

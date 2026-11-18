@@ -1,5 +1,5 @@
 use af_1::sim::{Simulation, Genome, Brain, Rng, CellKind, Organism};
-use af_1::sim::brain::Decision;
+use af_1::sim::brain::MoveDir;
 use af_1::sim::cell::BodyCell;
 
 #[test]
@@ -269,8 +269,8 @@ fn test_reset_preserves_config() {
     assert_eq!(sim.max_organisms, 500);
     assert_eq!(sim.mutation_rate, 0.1);
     assert_eq!(sim.organisms().len(), 1);
-    assert_eq!(sim.world_half_x, 100);
-    assert_eq!(sim.world_half_y, 75);
+    assert_eq!(sim.world_half_x, 150);
+    assert_eq!(sim.world_half_y, 125);
 }
 
 #[test]
@@ -316,10 +316,10 @@ fn test_genome_has_mover_eye_detection() {
 fn test_brain_default_decisions() {
     let brain = Brain::new();
     
-    assert_eq!(brain.decision_for(CellKind::Food), Decision::Chase);
-    assert_eq!(brain.decision_for(CellKind::Killer), Decision::Retreat);
-    assert_eq!(brain.decision_for(CellKind::Mouth), Decision::Neutral);
-    assert_eq!(brain.decision_for_rotate(), Decision::Neutral);
+    assert_eq!(brain.decision_for(CellKind::Food), MoveDir::Up);
+    assert_eq!(brain.decision_for(CellKind::Killer), MoveDir::None);
+    assert_eq!(brain.decision_for(CellKind::Mouth), MoveDir::None);
+    assert_eq!(brain.decision_for_rotate(), MoveDir::None);
 }
 
 #[test]
@@ -347,16 +347,16 @@ fn test_brain_perturb_changes_some() {
     
     brain.perturb(&mut rng);
     
-    // Food should remain Chase (essential for survival)
-    assert_eq!(brain.decide_food, Decision::Chase);
+    // Food should remain Up (essential for survival)
+    assert_eq!(brain.decide_food, MoveDir::Up);
     // Others should have small mutations - at least one should differ from default
     let defaults = [
         brain.decide_mouth, brain.decide_producer, brain.decide_mover,
         brain.decide_killer, brain.decide_armor, brain.decide_eye,
         brain.decide_rotate,
     ];
-    // Not all should be Neutral (since perturb does small steps)
-    assert!(!defaults.iter().all(|d| *d == Decision::Neutral));
+    // Not all should be None (since perturb does small steps)
+    assert!(!defaults.iter().all(|d| *d == MoveDir::None));
 }
 
 #[test]
@@ -444,9 +444,9 @@ fn test_eye_and_mover_rotate() {
     sim.organisms_mut()[0].move_range = 10;
     
     // Set brain to rotate (for vision tick rotation)
-    sim.organisms_mut()[0].brain.decide_rotate = Decision::RotateLeft;
-    sim.organisms_mut()[0].brain.decide_food = Decision::Chase;
-    sim.organisms_mut()[0].brain.decide_mover = Decision::Chase;
+    sim.organisms_mut()[0].brain.decide_rotate = MoveDir::Left;
+    sim.organisms_mut()[0].brain.decide_food = MoveDir::Up;
+    sim.organisms_mut()[0].brain.decide_mover = MoveDir::Up;
     
     let initial_dir = sim.organisms()[0].genome.cells.iter()
         .find(|c| c.kind == CellKind::Eye).unwrap().dir;

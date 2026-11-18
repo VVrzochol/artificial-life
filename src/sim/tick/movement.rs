@@ -1,4 +1,4 @@
-use crate::sim::brain::Decision;
+use crate::sim::brain::MoveDir;
 use crate::sim::helpers::*;
 
 pub fn tick_movement(sim: &mut crate::sim::Simulation) {
@@ -14,7 +14,7 @@ pub fn tick_movement(sim: &mut crate::sim::Simulation) {
         if has_eyes {
             let rotate_dec = sim.organisms[oi].brain.decision_for_rotate();
             match rotate_dec {
-                Decision::RotateLeft => {
+                MoveDir::Left => {
                     let _ = rotate_org(
                         &mut sim.organisms[oi],
                         1,
@@ -28,7 +28,7 @@ pub fn tick_movement(sim: &mut crate::sim::Simulation) {
                     );
                     sim.organisms[oi].move_count = 0;
                 }
-                Decision::RotateRight => {
+                MoveDir::Right => {
                     let _ = rotate_org(
                         &mut sim.organisms[oi],
                         3,
@@ -44,24 +44,23 @@ pub fn tick_movement(sim: &mut crate::sim::Simulation) {
                 }
                 _ => {}
             }
-        }
-
-        // All organisms with movers occasionally rotate to check surroundings
-        // (15% chance per tick, same as eyeless organisms)
-        if sim.rng.next_f32() < 0.15 {
-            let turn = if sim.rng.next_f32() < 0.5 { 1 } else { 3 };
-            let _ = rotate_org(
-                &mut sim.organisms[oi],
-                turn,
-                &mut sim.occupied,
-                &mut sim.owner,
-                &mut sim.cell_kind,
-                oi as u32,
-                half_x,
-                half_y,
-                size_x,
-            );
-            sim.organisms[oi].move_count = 0;
+        } else {
+            // Eyeless movers: 10% random rotation to explore
+            if sim.rng.next_f32() < 0.10 {
+                let turn = if sim.rng.next_f32() < 0.5 { 1 } else { 3 };
+                let _ = rotate_org(
+                    &mut sim.organisms[oi],
+                    turn,
+                    &mut sim.occupied,
+                    &mut sim.owner,
+                    &mut sim.cell_kind,
+                    oi as u32,
+                    half_x,
+                    half_y,
+                    size_x,
+                );
+                sim.organisms[oi].move_count = 0;
+            }
         }
 
         sim.organisms[oi].move_count += 1;

@@ -1,5 +1,5 @@
-pub const DEFAULT_WORLD_HALF_X: i32 = 100;
-pub const DEFAULT_WORLD_HALF_Y: i32 = 75;
+pub const DEFAULT_WORLD_HALF_X: i32 = 150;
+pub const DEFAULT_WORLD_HALF_Y: i32 = 125;
 pub const NO_OWNER: u32 = u32::MAX;
 pub const NO_KIND: u8 = u8::MAX;
 
@@ -27,8 +27,10 @@ pub fn random_dir4(rng: &mut crate::sim::rng::Rng) -> (i32, i32) {
     neighbors4(0, 0)[(rng.next_u64() as usize) % 4]
 }
 
+#[allow(dead_code)]
 pub fn opposite_dir(d: (i32, i32)) -> (i32, i32) { (-d.0, -d.1) }
 
+#[allow(dead_code)]
 pub fn dir_to_turns(from: (i32, i32), to: (i32, i32)) -> u64 {
     let from_idx = match from { (0, 1) => 0, (1, 0) => 1, (0, -1) => 2, (-1, 0) => 3, _ => 0 };
     let to_idx = match to { (0, 1) => 0, (1, 0) => 1, (0, -1) => 2, (-1, 0) => 3, _ => 0 };

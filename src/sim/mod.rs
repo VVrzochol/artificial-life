@@ -78,7 +78,7 @@ impl Simulation {
             paused: false,
             production_chance: 0.05,
             lifespan_multiplier: 50.0,
-            max_organisms: 1000,
+            max_organisms: 300,
             mutation_rate: 0.05,
             world_half_x: half_x,
             world_half_y: half_y,

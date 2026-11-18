@@ -19,7 +19,7 @@ pub fn run() {
         .insert_resource(SimWorld(Simulation::new()))
         .init_resource::<organisms::RenderPool>()
         .init_resource::<organisms::PupilPool>()
-        .insert_resource(Time::<Fixed>::from_seconds(0.2))
+        .insert_resource(Time::<Fixed>::from_seconds(0.01))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Artificial Life Simulation".to_string(),

@@ -6,6 +6,7 @@ use crate::sim::Simulation;
 pub struct FocusedInput {
     pub kind: Option<InputKind>,
     pub buffer: String,
+    pub original: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

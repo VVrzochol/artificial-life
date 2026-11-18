@@ -37,7 +37,7 @@ pub fn interact(
                 *bg = BackgroundColor(Color::srgb(0.25, 0.25, 0.3));
                 *border = BorderColor::all(Color::srgb(0.3, 0.7, 0.9));
                 focused.kind = Some(field.kind);
-                focused.buffer = match field.kind {
+                let original = match field.kind {
                     InputKind::Production => format!("{:.0}", sim.0.production_chance * 100.0),
                     InputKind::Lifespan => format!("{:.0}", sim.0.lifespan_multiplier),
                     InputKind::MaxOrganisms => format!("{}", sim.0.max_organisms),
@@ -46,9 +46,11 @@ pub fn interact(
                     InputKind::WorldSizeY => format!("{}", sim.0.world_half_y * 2),
                     InputKind::Tps => format!("{:.0}", 1.0 / time.timestep().as_secs_f64()),
                 };
+                focused.original = original.clone();
+                focused.buffer.clear(); // Clear buffer for easy typing
                 for (f, mut text) in &mut input_texts {
                     if f.kind == field.kind {
-                        text.0 = focused.buffer.clone();
+                        text.0 = String::new(); // Show empty field
                     }
                 }
             }
@@ -115,22 +117,15 @@ pub fn interact(
                 focused.buffer.clear();
             }
             KeyCode::Escape => {
-                let original = match kind {
-                    InputKind::Production => format!("{:.0}", sim.0.production_chance * 100.0),
-                    InputKind::Lifespan => format!("{:.0}", sim.0.lifespan_multiplier),
-                    InputKind::MaxOrganisms => format!("{}", sim.0.max_organisms),
-                    InputKind::Mutation => format!("{:.0}", sim.0.mutation_rate * 100.0),
-                    InputKind::WorldSizeX => format!("{}", sim.0.world_half_x * 2),
-                    InputKind::WorldSizeY => format!("{}", sim.0.world_half_y * 2),
-                    InputKind::Tps => format!("{:.0}", 1.0 / time.timestep().as_secs_f64()),
-                };
-                focused.kind = None;
-                focused.buffer.clear();
+                // Restore original value
                 for (f, mut text) in &mut input_texts {
                     if f.kind == kind {
-                        text.0 = original.clone();
+                        text.0 = focused.original.clone();
                     }
                 }
+                focused.kind = None;
+                focused.buffer.clear();
+                focused.original.clear();
             }
             _ => {}
         }
