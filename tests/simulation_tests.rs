@@ -1,6 +1,6 @@
 use af_1::sim::{Simulation, Genome, Brain, Rng, CellKind, Organism};
-use af_1::sim::brain::MoveDir;
 use af_1::sim::cell::BodyCell;
+use af_1::sim::brain::{Op, Program};
 
 #[test]
 fn test_simulation_creation() {
@@ -46,12 +46,19 @@ fn test_mouth_eats_food() {
     let mouth_x = sim.organisms()[0].x + mouth_cell.dx;
     let mouth_y = sim.organisms()[0].y + mouth_cell.dy;
     
-    // Add food at mouth position + right (mouth eats adjacent 4-dir)
+    // Add food at mouth position + right (mouth eats in its facing direction)
     let food_x = mouth_x + 1;
     let food_y = mouth_y;
     let idx = sim.idx(food_x, food_y);
     sim.food_mut()[idx] = true;
     *sim.food_count_mut() = 1;
+    
+    // Set mouth direction to point right (dir=1) so it eats the food
+    for cell in sim.organisms_mut()[0].genome.cells.iter_mut() {
+        if cell.kind == CellKind::Mouth {
+            cell.dir = 1; // Right
+        }
+    }
     
     // Need to rebuild maps so food is known
     sim.rebuild_maps();
@@ -139,7 +146,13 @@ fn test_killer_damages_adjacent() {
     let initial_damage = sim.organisms()[1].damage;
     sim.tick();
     
-    assert!(sim.organisms()[1].damage > initial_damage);
+    // Organism may die from buffed killer damage - check food was created or damage was dealt
+    if sim.organisms().len() > 1 {
+        assert!(sim.organisms()[1].damage > initial_damage);
+    } else {
+        // Organism died - food should have been created
+        assert!(sim.food_count() > 0);
+    }
 }
 
 #[test]
@@ -316,23 +329,23 @@ fn test_genome_has_mover_eye_detection() {
 fn test_brain_default_decisions() {
     let brain = Brain::new();
     
-    assert_eq!(brain.decision_for(CellKind::Food), MoveDir::Up);
-    assert_eq!(brain.decision_for(CellKind::Killer), MoveDir::None);
-    assert_eq!(brain.decision_for(CellKind::Mouth), MoveDir::None);
-    assert_eq!(brain.decision_for_rotate(), MoveDir::None);
+    // Default brain has empty program (all Nop)
+    assert_eq!(brain.program.instructions[0], Op::Nop);
+    assert_eq!(brain.pc, 0);
+    assert_eq!(brain.memory, [0, 0, 0, 0]);
 }
 
 #[test]
-fn test_brain_mutate_changes_decision() {
+fn test_brain_mutate_changes_program() {
     let mut rng = Rng::new(123);
     
     // Run multiple times to be sure
     let mut changed = false;
-    for _ in 0..100 {
+    for _ in 0..500 {
         let mut b = Brain::new();
-        let orig = b.decide_food;
-        b.mutate(&mut rng);
-        if b.decide_food != orig {
+        let orig = b.program.instructions.clone();
+        b.mutate(&mut rng, 1.0); // High mutation rate
+        if b.program.instructions != orig {
             changed = true;
             break;
         }
@@ -341,22 +354,25 @@ fn test_brain_mutate_changes_decision() {
 }
 
 #[test]
-fn test_brain_perturb_changes_some() {
+fn test_brain_perturb_changes_program() {
     let mut brain = Brain::new();
     let mut rng = Rng::new(456);
     
     brain.perturb(&mut rng);
     
-    // Food should remain Up (essential for survival)
-    assert_eq!(brain.decide_food, MoveDir::Up);
-    // Others should have small mutations - at least one should differ from default
-    let defaults = [
-        brain.decide_mouth, brain.decide_producer, brain.decide_mover,
-        brain.decide_killer, brain.decide_armor, brain.decide_eye,
-        brain.decide_rotate,
-    ];
-    // Not all should be None (since perturb does small steps)
-    assert!(!defaults.iter().all(|d| *d == MoveDir::None));
+    // Program should have changed from all Nop
+    let all_nop = brain.program.instructions.iter().all(|&op| op == Op::Nop);
+    assert!(!all_nop);
+}
+
+#[test]
+fn test_brain_random_has_instructions() {
+    let mut rng = Rng::new(789);
+    let brain = Brain::random(&mut rng);
+    
+    // Random brain should have non-Nop instructions
+    let has_real_ops = brain.program.instructions.iter().any(|&op| op != Op::Nop);
+    assert!(has_real_ops);
 }
 
 #[test]
@@ -443,16 +459,14 @@ fn test_eye_and_mover_rotate() {
     sim.organisms_mut()[0].genome.enforce_constraints();
     sim.organisms_mut()[0].move_range = 10;
     
-    // Set brain to rotate (for vision tick rotation)
-    sim.organisms_mut()[0].brain.decide_rotate = MoveDir::Left;
-    sim.organisms_mut()[0].brain.decide_food = MoveDir::Up;
-    sim.organisms_mut()[0].brain.decide_mover = MoveDir::Up;
+    // Set brain to have a simple rotation program
+    sim.organisms_mut()[0].brain.program.instructions[0] = Op::TurnLeft;
+    sim.organisms_mut()[0].brain.program.instructions[1] = Op::JumpBack;
     
     let initial_dir = sim.organisms()[0].genome.cells.iter()
         .find(|c| c.kind == CellKind::Eye).unwrap().dir;
     
-    // Run several ticks - should rotate due to 15% random chance in movement tick
-    // and/or vision tick if something is seen
+    // Run several ticks - should rotate due to brain program
     let mut rotated = false;
     for _ in 0..100 {
         sim.tick();
@@ -464,6 +478,6 @@ fn test_eye_and_mover_rotate() {
         }
     }
     
-    // Should have rotated at least once (15% chance per tick, virtually certain in 100 ticks)
+    // Should have rotated at least once
     assert!(rotated, "Organism with eye and mover should rotate within 100 ticks");
 }

@@ -48,6 +48,14 @@ impl Simulation {
         let size_x = (half_x as usize) * 2;
         let size_y = (half_y as usize) * 2;
         let cells = size_x * size_y;
+        let starter_genome = Genome::starter();
+        let has_eyes = starter_genome.has_eyes();
+        let has_mover = starter_genome.has_mover();
+        let brain = if has_eyes && has_mover {
+            Brain::random(&mut Rng::new(42))
+        } else {
+            Brain::new()
+        };
         let organisms = vec![Organism {
             id: 0,
             x: 0,
@@ -56,8 +64,8 @@ impl Simulation {
             age: 0,
             food_eaten: 0,
             damage: 0,
-            genome: Genome::starter(),
-            brain: Brain::new(),
+            genome: starter_genome,
+            brain,
             move_dir: (0, 1),
             move_count: 0,
             move_range: 4,
@@ -78,8 +86,8 @@ impl Simulation {
             paused: false,
             production_chance: 0.05,
             lifespan_multiplier: 50.0,
-            max_organisms: 300,
-            mutation_rate: 0.05,
+            max_organisms: 600,
+            mutation_rate: 0.08,
             world_half_x: half_x,
             world_half_y: half_y,
         }
@@ -132,6 +140,31 @@ impl Simulation {
         self.lifespan_multiplier = lifespan_multiplier;
         self.max_organisms = max_organisms;
         self.mutation_rate = mutation_rate;
+        self.paused = true;
+    }
+
+    pub fn clear(&mut self) {
+        let production_chance = self.production_chance;
+        let lifespan_multiplier = self.lifespan_multiplier;
+        let max_organisms = self.max_organisms;
+        let mutation_rate = self.mutation_rate;
+        let half_x = self.world_half_x;
+        let half_y = self.world_half_y;
+        *self = Self::with_size(half_x, half_y);
+        self.production_chance = production_chance;
+        self.lifespan_multiplier = lifespan_multiplier;
+        self.max_organisms = max_organisms;
+        self.mutation_rate = mutation_rate;
+        self.paused = true;
+        // Clear all organisms and food
+        self.organisms.clear();
+        self.food.fill(false);
+        self.food_count = 0;
+        self.occupied.fill(false);
+        self.owner.fill(NO_OWNER);
+        self.cell_kind.fill(NO_KIND);
+        self.step = 0;
+        self.next_id = 0;
     }
 
     pub fn resize_world(&mut self, half_x: i32, half_y: i32) {

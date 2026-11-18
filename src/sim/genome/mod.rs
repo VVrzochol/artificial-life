@@ -1,15 +1,6 @@
 use crate::sim::cell::{BodyCell, CellKind};
 use crate::sim::rng::Rng;
 
-const ALL_BODY_KINDS: [CellKind; 6] = [
-    CellKind::Mouth,
-    CellKind::Producer,
-    CellKind::Mover,
-    CellKind::Killer,
-    CellKind::Armor,
-    CellKind::Eye,
-];
-
 #[derive(Clone, Debug)]
 pub struct Genome {
     pub cells: Vec<BodyCell>,
@@ -38,9 +29,9 @@ impl Genome {
     // Repo-style anatomy mutation: try add, change, remove independently.
     // Returns true if any structural/state change occurred.
     pub fn mutate(&mut self, rng: &mut Rng) -> bool {
-        let add_prob = 0.33;
-        let change_prob = 0.33;
-        let remove_prob = 0.33;
+        let add_prob = 0.25;
+        let change_prob = 0.25;
+        let remove_prob = 0.5;  // Higher chance to remove
         let mut changed = false;
 
         if rng.next_f32() < add_prob && !self.cells.is_empty() {
@@ -75,10 +66,25 @@ impl Genome {
         }
 
         if rng.next_f32() < remove_prob && self.cells.len() > 1 {
-            let i = (rng.next_u64() as usize) % self.cells.len();
+            // Movers are more likely to delete producers
+            let has_mover = self.has_mover();
+            let remove_idx = if has_mover && rng.next_f32() < 0.5 {
+                // Try to find a producer to remove
+                let producers: Vec<usize> = self.cells.iter().enumerate()
+                    .filter(|(i, c)| c.kind == CellKind::Producer && *i != 0)
+                    .map(|(i, _)| i)
+                    .collect();
+                if !producers.is_empty() {
+                    producers[(rng.next_u64() as usize) % producers.len()]
+                } else {
+                    (rng.next_u64() as usize) % self.cells.len()
+                }
+            } else {
+                (rng.next_u64() as usize) % self.cells.len()
+            };
             // do not remove center pivot
-            if !(self.cells[i].dx == 0 && self.cells[i].dy == 0) {
-                self.cells.remove(i);
+            if !(self.cells[remove_idx].dx == 0 && self.cells[remove_idx].dy == 0) {
+                self.cells.remove(remove_idx);
                 changed = true;
             }
         }
@@ -101,15 +107,23 @@ impl Genome {
 
 fn random_body_kind(rng: &mut Rng, has_mover: bool) -> CellKind {
     if has_mover {
+        match rng.next_u64() % 6 {
+            0 => CellKind::Mouth,
+            1 => CellKind::Producer,
+            2 => CellKind::Killer,
+            3 => CellKind::Armor,
+            4 => CellKind::Mover,
+            _ => CellKind::Eye,
+        }
+    } else {
+        // No eye if no mover, but can still add mover
         match rng.next_u64() % 5 {
             0 => CellKind::Mouth,
             1 => CellKind::Producer,
             2 => CellKind::Killer,
             3 => CellKind::Armor,
-            _ => CellKind::Eye,
+            _ => CellKind::Mover,
         }
-    } else {
-        ALL_BODY_KINDS[(rng.next_u64() as usize) % ALL_BODY_KINDS.len()]
     }
 }
 

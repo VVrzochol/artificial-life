@@ -40,6 +40,7 @@ pub fn setup(mut commands: Commands) {
             .with_children(|row| {
                 spawn_action_button(row, "Stop", PauseText, UiAction::TogglePause);
                 spawn_action_button(row, "Reset", (), UiAction::Reset);
+                spawn_action_button(row, "Clear", (), UiAction::Clear);
             });
 
             spawn_input_only_row(root, "TPS", (), InputKind::Tps);

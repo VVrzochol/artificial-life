@@ -1,4 +1,3 @@
-use crate::sim::brain::MoveDir;
 use crate::sim::helpers::*;
 
 pub fn tick_movement(sim: &mut crate::sim::Simulation) {
@@ -11,40 +10,8 @@ pub fn tick_movement(sim: &mut crate::sim::Simulation) {
         let half_y = sim.world_half_y;
         let size_x = sim.size_x();
 
-        if has_eyes {
-            let rotate_dec = sim.organisms[oi].brain.decision_for_rotate();
-            match rotate_dec {
-                MoveDir::Left => {
-                    let _ = rotate_org(
-                        &mut sim.organisms[oi],
-                        1,
-                        &mut sim.occupied,
-                        &mut sim.owner,
-                        &mut sim.cell_kind,
-                        oi as u32,
-                        half_x,
-                        half_y,
-                        size_x,
-                    );
-                    sim.organisms[oi].move_count = 0;
-                }
-                MoveDir::Right => {
-                    let _ = rotate_org(
-                        &mut sim.organisms[oi],
-                        3,
-                        &mut sim.occupied,
-                        &mut sim.owner,
-                        &mut sim.cell_kind,
-                        oi as u32,
-                        half_x,
-                        half_y,
-                        size_x,
-                    );
-                    sim.organisms[oi].move_count = 0;
-                }
-                _ => {}
-            }
-        } else {
+        // Brain handles rotation for organisms with eyes
+        if !has_eyes {
             // Eyeless movers: 10% random rotation to explore
             if sim.rng.next_f32() < 0.10 {
                 let turn = if sim.rng.next_f32() < 0.5 { 1 } else { 3 };

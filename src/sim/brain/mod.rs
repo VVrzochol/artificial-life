@@ -1,149 +1,384 @@
 use crate::sim::cell::CellKind;
 use crate::sim::rng::Rng;
+use crate::sim::helpers::*;
+
+const MAX_INSTRUCTIONS: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MoveDir {
-    Up = 0,
-    Right = 1,
-    Down = 2,
-    Left = 3,
-    None = 4,
+pub enum Op {
+    Nop,
+    // Movement
+    MoveForward,
+    MoveBackward,
+    TurnLeft,
+    TurnRight,
+    TurnAround,
+    Wait,
+    // Sensing
+    SenseFood,
+    SenseEnemy,
+    SenseMouth,
+    SenseEmpty,
+    SenseDistance,
+    // Flow control
+    IfFood,
+    IfEnemy,
+    IfMouth,
+    IfEmpty,
+    IfEnergyLow,
+    IfEnergyHigh,
+    IfCarryingFood,
+    IfNearEdge,
+    IfAlone,
+    Jump,
+    JumpBack,
+    // Memory/State
+    SetMem,
+    GetMem,
+    IncMem,
+    DecMem,
+    StoreFoodDir,
+    RecallFoodDir,
+    // Aiming
+    AimAtFood,
+    AimAtEnemy,
+    AimAtMouth,
+    // Advanced actions
+    Flee,
+    ChaseFood,
+    ChaseEnemy,
+    TurnTowardFood,
+    TurnTowardEnemy,
 }
 
-impl MoveDir {
-    #[allow(dead_code)]
+impl Op {
     pub fn random(rng: &mut Rng) -> Self {
-        match rng.next_u64() % 5 {
-            0 => MoveDir::Up,
-            1 => MoveDir::Right,
-            2 => MoveDir::Down,
-            3 => MoveDir::Left,
-            _ => MoveDir::None,
+        match rng.next_u64() % 37 {
+            0 => Op::Nop,
+            1 => Op::MoveForward,
+            2 => Op::MoveBackward,
+            3 => Op::TurnLeft,
+            4 => Op::TurnRight,
+            5 => Op::TurnAround,
+            6 => Op::Wait,
+            7 => Op::SenseFood,
+            8 => Op::SenseEnemy,
+            9 => Op::SenseMouth,
+            10 => Op::SenseEmpty,
+            11 => Op::SenseDistance,
+            12 => Op::IfFood,
+            13 => Op::IfEnemy,
+            14 => Op::IfMouth,
+            15 => Op::IfEmpty,
+            16 => Op::IfEnergyLow,
+            17 => Op::IfEnergyHigh,
+            18 => Op::IfCarryingFood,
+            19 => Op::IfNearEdge,
+            20 => Op::IfAlone,
+            21 => Op::Jump,
+            22 => Op::JumpBack,
+            23 => Op::SetMem,
+            24 => Op::GetMem,
+            25 => Op::IncMem,
+            26 => Op::DecMem,
+            27 => Op::StoreFoodDir,
+            28 => Op::RecallFoodDir,
+            29 => Op::AimAtFood,
+            30 => Op::AimAtEnemy,
+            31 => Op::AimAtMouth,
+            32 => Op::Flee,
+            33 => Op::ChaseFood,
+            34 => Op::ChaseEnemy,
+            35 => Op::TurnTowardFood,
+            36 => Op::TurnTowardEnemy,
+            _ => Op::Nop,
         }
     }
 
-    pub fn mutate_small(&self, rng: &mut Rng) -> Self {
-        let options = [
-            MoveDir::Up,
-            MoveDir::Right,
-            MoveDir::Down,
-            MoveDir::Left,
-            MoveDir::None,
-        ];
-        let idx = options.iter().position(|&d| d == *self).unwrap_or(4);
-        let new_idx = match rng.next_u64() % 3 {
-            0 => (idx + 4) % 5,
-            1 => idx,
-            _ => (idx + 1) % 5,
-        };
-        options[new_idx]
+    pub fn mutate(&self, rng: &mut Rng) -> Self {
+        if rng.next_f32() < 0.3 {
+            return Self::random(rng);
+        }
+        *self
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Program {
+    pub instructions: Vec<Op>,
+}
+
+impl Program {
+    pub fn new() -> Self {
+        Self {
+            instructions: vec![Op::Nop; MAX_INSTRUCTIONS],
+        }
+    }
+
+    pub fn random(rng: &mut Rng) -> Self {
+        let len = 4 + (rng.next_u64() % 16) as usize;
+        let mut instructions = Vec::with_capacity(MAX_INSTRUCTIONS);
+        for _ in 0..len {
+            instructions.push(Op::random(rng));
+        }
+        while instructions.len() < MAX_INSTRUCTIONS {
+            instructions.push(Op::Nop);
+        }
+        Self { instructions }
+    }
+
+    pub fn mutate(&mut self, rng: &mut Rng) {
+        if rng.next_f32() < 0.3 && !self.instructions.is_empty() {
+            let i = (rng.next_u64() as usize) % self.instructions.len();
+            self.instructions[i] = self.instructions[i].mutate(rng);
+        }
+        if rng.next_f32() < 0.1 && self.instructions.len() < MAX_INSTRUCTIONS {
+            let i = (rng.next_u64() as usize) % (self.instructions.len() + 1);
+            self.instructions.insert(i, Op::random(rng));
+            if self.instructions.len() > MAX_INSTRUCTIONS {
+                self.instructions.pop();
+            }
+        }
+        if rng.next_f32() < 0.1 && self.instructions.len() > 4 {
+            let i = (rng.next_u64() as usize) % self.instructions.len();
+            self.instructions.remove(i);
+            self.instructions.push(Op::Nop);
+        }
     }
 
     #[allow(dead_code)]
-    pub fn to_dir_vec(self) -> Option<(i32, i32)> {
-        match self {
-            MoveDir::Up => Some((0, 1)),
-            MoveDir::Right => Some((1, 0)),
-            MoveDir::Down => Some((0, -1)),
-            MoveDir::Left => Some((-1, 0)),
-            MoveDir::None => None,
+    pub fn crossover(&self, other: &Self, rng: &mut Rng) -> Self {
+        let mut child = Self::new();
+        let len = self.instructions.len().min(other.instructions.len());
+        let split = (rng.next_u64() as usize) % (len + 1);
+        for i in 0..MAX_INSTRUCTIONS {
+            if i < split {
+                child.instructions[i] = self.instructions[i];
+            } else {
+                child.instructions[i] = other.instructions[i];
+            }
         }
-    }
-
-    #[allow(dead_code)]
-    pub fn opposite(self) -> Self {
-        match self {
-            MoveDir::Up => MoveDir::Down,
-            MoveDir::Right => MoveDir::Left,
-            MoveDir::Down => MoveDir::Up,
-            MoveDir::Left => MoveDir::Right,
-            MoveDir::None => MoveDir::None,
-        }
+        child
     }
 }
 
 #[derive(Clone, Debug)]
 pub struct Brain {
-    pub decide_food: MoveDir,
-    pub decide_mouth: MoveDir,
-    pub decide_producer: MoveDir,
-    pub decide_mover: MoveDir,
-    pub decide_killer: MoveDir,
-    pub decide_armor: MoveDir,
-    pub decide_eye: MoveDir,
-    pub decide_rotate: MoveDir,
+    pub program: Program,
+    pub pc: usize,
+    pub memory: [i32; 4],
+    #[allow(dead_code)]
+    pub flags: [bool; 4],
+    pub last_sense_result: bool,
+    pub energy: f32,
 }
 
 impl Brain {
     pub fn new() -> Self {
         Self {
-            decide_food: MoveDir::Up,      // Will evolve
-            decide_mouth: MoveDir::None,
-            decide_producer: MoveDir::None,
-            decide_mover: MoveDir::None,
-            decide_killer: MoveDir::None,
-            decide_armor: MoveDir::None,
-            decide_eye: MoveDir::None,
-            decide_rotate: MoveDir::None,
+            program: Program::new(),
+            pc: 0,
+            memory: [0; 4],
+            flags: [false; 4],
+            last_sense_result: false,
+            energy: 100.0,
         }
     }
 
-    pub fn decision_for(&self, kind: CellKind) -> MoveDir {
-        match kind {
-            CellKind::Food => self.decide_food,
-            CellKind::Mouth => self.decide_mouth,
-            CellKind::Producer => self.decide_producer,
-            CellKind::Mover => self.decide_mover,
-            CellKind::Killer => self.decide_killer,
-            CellKind::Armor => self.decide_armor,
-            CellKind::Eye => self.decide_eye,
+    pub fn random(rng: &mut Rng) -> Self {
+        Self {
+            program: Program::random(rng),
+            pc: 0,
+            memory: [0; 4],
+            flags: [false; 4],
+            last_sense_result: false,
+            energy: 100.0,
         }
     }
 
-    pub fn decision_for_rotate(&self) -> MoveDir {
-        self.decide_rotate
+    #[allow(dead_code)]
+    pub fn reset(&mut self) {
+        self.pc = 0;
+        self.flags = [false; 4];
+        self.last_sense_result = false;
     }
 
-    pub fn set_decision(&mut self, kind: CellKind, decision: MoveDir) {
-        match kind {
-            CellKind::Food => self.decide_food = decision,
-            CellKind::Mouth => self.decide_mouth = decision,
-            CellKind::Producer => self.decide_producer = decision,
-            CellKind::Mover => self.decide_mover = decision,
-            CellKind::Killer => self.decide_killer = decision,
-            CellKind::Armor => self.decide_armor = decision,
-            CellKind::Eye => self.decide_eye = decision,
+    #[allow(dead_code)]
+    pub fn step(
+        &mut self,
+        sim: &crate::sim::Simulation,
+        org: &crate::sim::organism::Organism,
+    ) -> Option<Action> {
+        if self.pc >= self.program.instructions.len() {
+            self.pc = 0;
         }
+        let op = self.program.instructions[self.pc];
+        self.pc += 1;
+
+        let (food_dir, enemy_dir, mouth_dir) = self.sense_all(sim, org);
+
+        match op {
+            Op::Nop => {}
+            Op::MoveForward => return Some(Action::Move(1)),
+            Op::MoveBackward => return Some(Action::Move(-1)),
+            Op::TurnLeft => return Some(Action::Rotate(1)),
+            Op::TurnRight => return Some(Action::Rotate(3)),
+            Op::TurnAround => return Some(Action::Rotate(2)),
+            Op::SenseFood => self.last_sense_result = food_dir.is_some(),
+            Op::SenseEnemy => self.last_sense_result = enemy_dir.is_some(),
+            Op::SenseMouth => self.last_sense_result = mouth_dir.is_some(),
+            Op::SenseEmpty => self.last_sense_result = !food_dir.is_some() && !enemy_dir.is_some(),
+            Op::IfFood => {
+                if !food_dir.is_some() {
+                    self.pc = (self.pc + 1) % self.program.instructions.len();
+                }
+            }
+            Op::IfEnemy => {
+                if !enemy_dir.is_some() {
+                    self.pc = (self.pc + 1) % self.program.instructions.len();
+                }
+            }
+            Op::IfMouth => {
+                if !mouth_dir.is_some() {
+                    self.pc = (self.pc + 1) % self.program.instructions.len();
+                }
+            }
+            Op::IfEmpty => {
+                if food_dir.is_some() || enemy_dir.is_some() {
+                    self.pc = (self.pc + 1) % self.program.instructions.len();
+                }
+            }
+            Op::IfEnergyLow => {
+                if org.energy > 30.0 {
+                    self.pc = (self.pc + 1) % self.program.instructions.len();
+                }
+            }
+            Op::IfCarryingFood => {
+                if org.food_eaten == 0 {
+                    self.pc = (self.pc + 1) % self.program.instructions.len();
+                }
+            }
+            Op::Jump => {
+                if self.pc < self.program.instructions.len() {
+                    let offset = self.program.instructions[self.pc] as usize;
+                    self.pc = (self.pc + offset) % self.program.instructions.len();
+                }
+            }
+            Op::JumpBack => {
+                self.pc = self.pc.saturating_sub(2).max(0);
+            }
+            Op::SetMem => {
+                if self.pc < self.program.instructions.len() {
+                    let idx = (self.program.instructions[self.pc] as usize) % 4;
+                    self.memory[idx] = 1;
+                    self.pc += 1;
+                }
+            }
+            Op::GetMem => {
+                if self.pc < self.program.instructions.len() {
+                    let idx = (self.program.instructions[self.pc] as usize) % 4;
+                    self.last_sense_result = self.memory[idx] != 0;
+                    self.pc += 1;
+                }
+            }
+            Op::IncMem => {
+                if self.pc < self.program.instructions.len() {
+                    let idx = (self.program.instructions[self.pc] as usize) % 4;
+                    self.memory[idx] = self.memory[idx].saturating_add(1);
+                    self.pc += 1;
+                }
+            }
+            Op::DecMem => {
+                if self.pc < self.program.instructions.len() {
+                    let idx = (self.program.instructions[self.pc] as usize) % 4;
+                    self.memory[idx] = self.memory[idx].saturating_sub(1);
+                    self.pc += 1;
+                }
+            }
+            Op::AimAtFood => {
+                if let Some(dir) = food_dir {
+                    return Some(Action::Aim(dir));
+                }
+            }
+            Op::AimAtEnemy => {
+                if let Some(dir) = enemy_dir {
+                    return Some(Action::Aim(opposite_dir(dir)));
+                }
+            }
+            Op::AimAtMouth => {
+                if let Some(dir) = mouth_dir {
+                    return Some(Action::Aim(dir));
+                }
+            }
+            _ => {}
+        }
+        None
     }
-    
-    pub fn mutate(&mut self, rng: &mut Rng) {
-        let kinds = [
-            CellKind::Food,
-            CellKind::Mouth,
-            CellKind::Producer,
-            CellKind::Mover,
-            CellKind::Killer,
-            CellKind::Armor,
-            CellKind::Eye,
-        ];
-        let k = kinds[(rng.next_u64() as usize) % kinds.len()];
-        let current = self.decision_for(k);
-        self.set_decision(k, current.mutate_small(rng));
+
+    #[allow(dead_code)]
+    fn sense_all(
+        &self,
+        sim: &crate::sim::Simulation,
+        org: &crate::sim::organism::Organism,
+    ) -> (Option<(i32, i32)>, Option<(i32, i32)>, Option<(i32, i32)>) {
+        let mut food_dir = None;
+        let mut enemy_dir = None;
+        let mut mouth_dir = None;
         
-        if rng.next_f32() < 0.3 {
-            self.decide_rotate = self.decide_rotate.mutate_small(rng);
+        for ec in &org.genome.cells {
+            if ec.kind != CellKind::Eye {
+                continue;
+            }
+            let (dx, dy) = dir_vec(ec.dir);
+            let sx = org.x + ec.dx;
+            let sy = org.y + ec.dy;
+            
+            for step in 1..=25 {
+                let x = sx + dx * step;
+                let y = sy + dy * step;
+                if !sim.in_bounds(x, y) {
+                    break;
+                }
+                let i = sim.idx(x, y);
+                let own = sim.owner[i];
+                if own != NO_OWNER {
+                    if own != org.id as u32 && enemy_dir.is_none() {
+                        enemy_dir = Some((dx, dy));
+                    }
+                } else if sim.food[i] && food_dir.is_none() {
+                    food_dir = Some((dx, dy));
+                } else if let Some(CellKind::Mouth) = CellKind::from_u8(sim.cell_kind[i]) {
+                    if mouth_dir.is_none() {
+                        mouth_dir = Some((dx, dy));
+                    }
+                }
+                if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() {
+                    break;
+                }
+            }
+            if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() {
+                break;
+            }
         }
+        (food_dir, enemy_dir, mouth_dir)
     }
 
-    pub fn perturb(&mut self, rng: &mut Rng) {
-        self.decide_mouth = self.decide_mouth.mutate_small(rng);
-        self.decide_producer = self.decide_producer.mutate_small(rng);
-        self.decide_mover = self.decide_mover.mutate_small(rng);
-        self.decide_killer = self.decide_killer.mutate_small(rng);
-        self.decide_armor = self.decide_armor.mutate_small(rng);
-        self.decide_eye = self.decide_eye.mutate_small(rng);
-        self.decide_rotate = self.decide_rotate.mutate_small(rng);
+    pub fn mutate(&mut self, rng: &mut Rng, _rate: f32) {
+        self.program.mutate(rng);
     }
+
+    #[allow(dead_code)]
+    pub fn perturb(&mut self, rng: &mut Rng) {
+        self.program.mutate(rng);
+    }
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug)]
+pub enum Action {
+    Move(i32),      // 1 = forward, -1 = backward
+    Rotate(u64),    // 1=left, 2=around, 3=right
+    Aim((i32, i32)), // set move_dir to this direction
 }
 
 impl Default for Brain {

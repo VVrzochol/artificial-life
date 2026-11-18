@@ -6,6 +6,7 @@ use crate::sim::Simulation;
 pub enum UiAction {
     TogglePause,
     Reset,
+    Clear,
     ProdDown,
     ProdUp,
     LifeDown,
@@ -24,6 +25,7 @@ pub fn apply_action(action: UiAction, sim: &mut Simulation) {
     match action {
         UiAction::TogglePause => sim.paused = !sim.paused,
         UiAction::Reset => sim.reset(),
+        UiAction::Clear => sim.clear(),
         UiAction::ProdDown => sim.production_chance = (sim.production_chance - 0.01).max(0.0),
         UiAction::ProdUp => sim.production_chance = (sim.production_chance + 0.01).min(1.0),
         UiAction::LifeDown => sim.lifespan_multiplier = (sim.lifespan_multiplier - 10.0).max(10.0),

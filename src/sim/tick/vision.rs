@@ -1,5 +1,3 @@
-use crate::sim::brain::MoveDir;
-use crate::sim::cell::CellKind;
 use crate::sim::helpers::*;
 
 const LOOK_RANGE: i32 = 25;
@@ -9,53 +7,265 @@ pub fn tick_vision(sim: &mut crate::sim::Simulation) {
     for oi in 0..sim.organisms.len() {
         let has_eyes = sim.organisms[oi].genome.has_eyes();
         let has_mover = sim.organisms[oi].genome.has_mover();
-        // Only organisms with BOTH eyes and movers can act on vision
         if !has_eyes || !has_mover {
             continue;
         }
+
         let half_x = sim.world_half_x;
         let half_y = sim.world_half_y;
         let size_x = sim.size_x();
-        if let Some((target_dir, move_dir)) = observe_best(sim, oi) {
-            // Apply the movement decision directly
-            // move_dir is where the organism wants to move relative to the target
-            let final_dir = apply_move_decision(target_dir, move_dir);
-            
-            // If the organism wants to rotate, handle rotation
-            if let Some(turns) = dir_to_turns_opt(sim.organisms[oi].move_dir, final_dir) {
-                if turns > 0 {
-                    let _ = rotate_org(
-                        &mut sim.organisms[oi],
-                        turns,
-                        &mut sim.occupied,
-                        &mut sim.owner,
-                        &mut sim.cell_kind,
-                        oi as u32,
-                        half_x,
-                        half_y,
-                        size_x,
+
+        // Clone brain and organism data to avoid borrow issues
+        let org_id = sim.organisms[oi].id;
+        let org_x = sim.organisms[oi].x;
+        let org_y = sim.organisms[oi].y;
+        let org_energy = sim.organisms[oi].energy;
+        let org_food_eaten = sim.organisms[oi].food_eaten;
+        let genome_cells = sim.organisms[oi].genome.cells.clone();
+        let mut brain = sim.organisms[oi].brain.clone();
+        brain.energy = org_energy;
+
+        // Run brain for a few cycles per tick
+        for _ in 0..4 {
+            let (food_dir, enemy_dir, mouth_dir) = sense_all(sim, org_id, org_x, org_y, &genome_cells);
+
+            // Eye memory: store last known food direction
+            if let Some((fdx, fdy)) = food_dir {
+                brain.memory[0] = fdx;
+                brain.memory[1] = fdy;
+                // Brain reward: +energy for finding food via vision
+                sim.organisms[oi].energy += 2.0;
+            }
+
+            // If no food visible, use remembered direction (eye memory)
+            let effective_food_dir = if food_dir.is_some() {
+                food_dir
+            } else if brain.memory[0] != 0 || brain.memory[1] != 0 {
+                Some((brain.memory[0], brain.memory[1]))
+            } else {
+                None
+            };
+
+            if brain.pc >= brain.program.instructions.len() {
+                brain.pc = 0;
+            }
+            let op = brain.program.instructions[brain.pc];
+            brain.pc += 1;
+
+            match op {
+                crate::sim::brain::Op::Nop => {}
+                crate::sim::brain::Op::MoveForward => {
+                    brain.last_sense_result = effective_food_dir.is_some();
+                }
+                crate::sim::brain::Op::MoveBackward => {
+                    brain.last_sense_result = enemy_dir.is_some();
+                }
+                crate::sim::brain::Op::TurnLeft => {
+                    let _ = rotate_org_idx(
+                        sim, oi, 1, half_x, half_y, size_x
                     );
                 }
+                crate::sim::brain::Op::TurnRight => {
+                    let _ = rotate_org_idx(
+                        sim, oi, 3, half_x, half_y, size_x
+                    );
+                }
+                crate::sim::brain::Op::TurnAround => {
+                    let _ = rotate_org_idx(
+                        sim, oi, 2, half_x, half_y, size_x
+                    );
+                }
+                crate::sim::brain::Op::SenseFood => {
+                    brain.last_sense_result = effective_food_dir.is_some();
+                }
+                crate::sim::brain::Op::SenseEnemy => {
+                    brain.last_sense_result = enemy_dir.is_some();
+                }
+                crate::sim::brain::Op::SenseMouth => {
+                    brain.last_sense_result = mouth_dir.is_some();
+                }
+                crate::sim::brain::Op::SenseEmpty => {
+                    brain.last_sense_result = !effective_food_dir.is_some() && !enemy_dir.is_some();
+                }
+                crate::sim::brain::Op::IfFood => {
+                    if !effective_food_dir.is_some() {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::IfEnemy => {
+                    if !enemy_dir.is_some() {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::IfMouth => {
+                    if !mouth_dir.is_some() {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::IfEmpty => {
+                    if effective_food_dir.is_some() || enemy_dir.is_some() {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::IfEnergyLow => {
+                    if org_energy > 30.0 {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::IfCarryingFood => {
+                    if org_food_eaten == 0 {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::Jump => {
+                    if brain.pc < brain.program.instructions.len() {
+                        let offset = brain.program.instructions[brain.pc] as usize;
+                        brain.pc = (brain.pc + offset) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::JumpBack => {
+                    brain.pc = brain.pc.saturating_sub(2).max(0);
+                }
+                crate::sim::brain::Op::SetMem => {
+                    if brain.pc < brain.program.instructions.len() {
+                        let idx = (brain.program.instructions[brain.pc] as usize) % 4;
+                        brain.memory[idx] = 1;
+                        brain.pc += 1;
+                    }
+                }
+                crate::sim::brain::Op::GetMem => {
+                    if brain.pc < brain.program.instructions.len() {
+                        let idx = (brain.program.instructions[brain.pc] as usize) % 4;
+                        brain.last_sense_result = brain.memory[idx] != 0;
+                        brain.pc += 1;
+                    }
+                }
+                crate::sim::brain::Op::IncMem => {
+                    if brain.pc < brain.program.instructions.len() {
+                        let idx = (brain.program.instructions[brain.pc] as usize) % 4;
+                        brain.memory[idx] = brain.memory[idx].saturating_add(1);
+                        brain.pc += 1;
+                    }
+                }
+                crate::sim::brain::Op::DecMem => {
+                    if brain.pc < brain.program.instructions.len() {
+                        let idx = (brain.program.instructions[brain.pc] as usize) % 4;
+                        brain.memory[idx] = brain.memory[idx].saturating_sub(1);
+                        brain.pc += 1;
+                    }
+                }
+                crate::sim::brain::Op::AimAtFood => {
+                    if let Some(dir) = effective_food_dir {
+                        sim.organisms[oi].move_dir = dir;
+                        sim.organisms[oi].move_count = 0;
+                    }
+                }
+                crate::sim::brain::Op::AimAtEnemy => {
+                    if let Some(dir) = enemy_dir {
+                        sim.organisms[oi].move_dir = opposite_dir(dir);
+                        sim.organisms[oi].move_count = 0;
+                    }
+                }
+                crate::sim::brain::Op::AimAtMouth => {
+                    if let Some(dir) = mouth_dir {
+                        sim.organisms[oi].move_dir = dir;
+                        sim.organisms[oi].move_count = 0;
+                    }
+                }
+                crate::sim::brain::Op::Wait => {}
+                crate::sim::brain::Op::SenseDistance => {
+                    brain.memory[2] = effective_food_dir.map(|_| 1).unwrap_or(0);
+                }
+                crate::sim::brain::Op::IfEnergyHigh => {
+                    if org_energy <= 70.0 {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::IfNearEdge => {
+                    let near = org_x.abs() >= sim.world_half_x - 5 || org_y.abs() >= sim.world_half_y - 5;
+                    if !near {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::IfAlone => {
+                    if enemy_dir.is_some() {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::StoreFoodDir => {
+                    if let Some((fdx, fdy)) = effective_food_dir {
+                        brain.memory[0] = fdx;
+                        brain.memory[1] = fdy;
+                    }
+                }
+                crate::sim::brain::Op::RecallFoodDir => {
+                    if brain.memory[0] != 0 || brain.memory[1] != 0 {
+                        sim.organisms[oi].move_dir = (brain.memory[0], brain.memory[1]);
+                        sim.organisms[oi].move_count = 0;
+                    }
+                }
+                crate::sim::brain::Op::Flee => {
+                    if let Some(dir) = enemy_dir {
+                        sim.organisms[oi].move_dir = opposite_dir(dir);
+                        sim.organisms[oi].move_count = 0;
+                    }
+                }
+                crate::sim::brain::Op::ChaseFood => {
+                    if let Some(dir) = effective_food_dir {
+                        sim.organisms[oi].move_dir = dir;
+                        sim.organisms[oi].move_count = 0;
+                    }
+                }
+                crate::sim::brain::Op::ChaseEnemy => {
+                    if let Some(dir) = enemy_dir {
+                        sim.organisms[oi].move_dir = dir;
+                        sim.organisms[oi].move_count = 0;
+                    }
+                }
+                crate::sim::brain::Op::TurnTowardFood => {
+                    if let Some((fdx, fdy)) = effective_food_dir {
+                        // rotate organism to face food direction
+                        let cur = sim.organisms[oi].move_dir;
+                        if cur != (fdx, fdy) {
+                            let _ = rotate_org_idx(sim, oi, 1, half_x, half_y, size_x);
+                        }
+                    }
+                }
+                crate::sim::brain::Op::TurnTowardEnemy => {
+                    if let Some((edx, edy)) = enemy_dir {
+                        let cur = sim.organisms[oi].move_dir;
+                        if cur != (edx, edy) {
+                            let _ = rotate_org_idx(sim, oi, 1, half_x, half_y, size_x);
+                        }
+                    }
+                }
             }
-            
-            // Set move_dir toward the decided direction
-            sim.organisms[oi].move_dir = final_dir;
-            sim.organisms[oi].move_count = 0;
         }
+
+        // Write back brain state
+        sim.organisms[oi].brain = brain;
     }
 }
 
-fn observe_best(sim: &crate::sim::Simulation, oi: usize) -> Option<((i32, i32), MoveDir)> {
-    let org = &sim.organisms[oi];
-    let mut best_dist = LOOK_RANGE + 1;
-    let mut best: Option<((i32, i32), MoveDir)> = None;
-    for ec in &org.genome.cells {
-        if ec.kind != CellKind::Eye {
+fn sense_all(
+    sim: &crate::sim::Simulation,
+    org_id: u64,
+    org_x: i32,
+    org_y: i32,
+    genome_cells: &[crate::sim::cell::BodyCell],
+) -> (Option<(i32, i32)>, Option<(i32, i32)>, Option<(i32, i32)>) {
+    let mut food_dir = None;
+    let mut enemy_dir = None;
+    let mut mouth_dir = None;
+
+    for ec in genome_cells {
+        if ec.kind != crate::sim::cell::CellKind::Eye {
             continue;
         }
         let (dx, dy) = dir_vec(ec.dir);
-        let sx = org.x + ec.dx;
-        let sy = org.y + ec.dy;
+        let sx = org_x + ec.dx;
+        let sy = org_y + ec.dy;
+
         for step in 1..=LOOK_RANGE {
             let x = sx + dx * step;
             let y = sy + dy * step;
@@ -65,44 +275,44 @@ fn observe_best(sim: &crate::sim::Simulation, oi: usize) -> Option<((i32, i32), 
             let i = sim.idx(x, y);
             let own = sim.owner[i];
             if own != NO_OWNER {
-                if own == oi as u32 {
-                    continue;
+                if own != org_id as u32 && enemy_dir.is_none() {
+                    enemy_dir = Some((dx, dy));
                 }
-                if step < best_dist {
-                    let target_kind = CellKind::from_u8(sim.cell_kind[i]).unwrap_or(CellKind::Mouth);
-                    let dec = org.brain.decision_for(target_kind);
-                    best_dist = step;
-                    best = Some(((dx, dy), dec));
+            } else if sim.food[i] && food_dir.is_none() {
+                food_dir = Some((dx, dy));
+            } else if let Some(crate::sim::cell::CellKind::Mouth) = crate::sim::cell::CellKind::from_u8(sim.cell_kind[i]) {
+                if mouth_dir.is_none() {
+                    mouth_dir = Some((dx, dy));
                 }
-                break;
-            } else if sim.food[i] {
-                if step < best_dist {
-                    let dec = org.brain.decision_for(CellKind::Food);
-                    best_dist = step;
-                    best = Some(((dx, dy), dec));
-                }
+            }
+            if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() {
                 break;
             }
         }
+        if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() {
+            break;
+        }
     }
-    best
+    (food_dir, enemy_dir, mouth_dir)
 }
 
-fn apply_move_decision(target_dir: (i32, i32), decision: MoveDir) -> (i32, i32) {
-    match decision {
-        MoveDir::Up => target_dir,
-        MoveDir::Right => (target_dir.1, -target_dir.0),   // 90° clockwise from target
-        MoveDir::Down => (-target_dir.0, -target_dir.1),  // opposite (retreat)
-        MoveDir::Left => (-target_dir.1, target_dir.0),   // 90° counter-clockwise
-        MoveDir::None => (0, 0), // No movement
-    }
-}
-
-fn dir_to_turns_opt(from: (i32, i32), to: (i32, i32)) -> Option<u64> {
-    if from == (0, 0) || to == (0, 0) {
-        return None;
-    }
-    let from_idx = match from { (0, 1) => 0, (1, 0) => 1, (0, -1) => 2, (-1, 0) => 3, _ => return None };
-    let to_idx = match to { (0, 1) => 0, (1, 0) => 1, (0, -1) => 2, (-1, 0) => 3, _ => return None };
-    Some(((to_idx + 4 - from_idx) % 4) as u64)
+fn rotate_org_idx(
+    sim: &mut crate::sim::Simulation,
+    oi: usize,
+    turns: u64,
+    half_x: i32,
+    half_y: i32,
+    size_x: usize,
+) -> bool {
+    crate::sim::helpers::rotate_org(
+        &mut sim.organisms[oi],
+        turns,
+        &mut sim.occupied,
+        &mut sim.owner,
+        &mut sim.cell_kind,
+        oi as u32,
+        half_x,
+        half_y,
+        size_x,
+    )
 }

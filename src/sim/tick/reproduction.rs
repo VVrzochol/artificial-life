@@ -39,16 +39,13 @@ pub fn tick_reproduction(sim: &mut crate::sim::Simulation) {
             let mut child_move_range = sim.organisms[oi].move_range;
 
             if sim.rng.next_f32() < sim.mutation_rate {
-                if child_genome.has_mover() && child_genome.has_eyes() && sim.rng.next_f32() < 0.1 {
-                    child_brain.mutate(&mut sim.rng);
-                    let delta = (sim.rng.next_u64() % 5) as i32 - 2;
-                    child_move_range = (child_move_range as i32 + delta).max(1) as u32;
-                } else {
-                    child_genome.mutate(&mut sim.rng);
-                    if child_genome.has_eyes() {
-                        child_brain.perturb(&mut sim.rng);
-                    }
+                // Always mutate genome, sometimes also brain
+                child_genome.mutate(&mut sim.rng);
+                if sim.rng.next_f32() < 0.3 {
+                    child_brain.mutate(&mut sim.rng, sim.mutation_rate);
                 }
+                let delta = (sim.rng.next_u64() % 5) as i32 - 2;
+                child_move_range = (child_move_range as i32 + delta).max(1) as u32;
             }
             // Apply rotation AFTER mutation to preserve eye directions
             for cell in &mut child_genome.cells {
@@ -57,7 +54,6 @@ pub fn tick_reproduction(sim: &mut crate::sim::Simulation) {
                 cell.dy = dy;
                 cell.dir = rotate_dir(cell.dir, turns);
             }
-            // Always enforce constraints (mutation or not)
             child_genome.enforce_constraints();
 
             let child_ok = child_genome.cells.iter().all(|c| {

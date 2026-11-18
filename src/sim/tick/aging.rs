@@ -3,6 +3,9 @@ use crate::sim::helpers::*;
 pub fn tick_aging(sim: &mut crate::sim::Simulation) {
     for org in &mut sim.organisms {
         org.age += 1;
+        // Energy cost per cell per tick
+        let cell_cost = org.genome.cells.len() as f32 * 0.3;
+        org.energy -= cell_cost;
     }
     sim.survivors.clear();
     let half_x = sim.world_half_x;
@@ -10,7 +13,9 @@ pub fn tick_aging(sim: &mut crate::sim::Simulation) {
     let size_x = sim.size_x();
     for org in sim.organisms.drain(..) {
         let lifespan = (org.genome.cells.len() as f32 * sim.lifespan_multiplier) as u32;
-        if org.age < lifespan.max(1) {
+        let energy_ok = org.energy > 0.0;
+        let age_ok = org.age < lifespan.max(1);
+        if energy_ok && age_ok {
             sim.survivors.push(org);
         } else {
             for cell in &org.genome.cells {

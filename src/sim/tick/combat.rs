@@ -27,7 +27,7 @@ pub fn tick_combat(sim: &mut crate::sim::Simulation) {
                 if sim.cell_kind[i] == CellKind::Armor as u8 {
                     continue;
                 }
-                sim.damage_buf[ti as usize] = sim.damage_buf[ti as usize].saturating_add(1);
+                sim.damage_buf[ti as usize] = sim.damage_buf[ti as usize].saturating_add(2); // Buffed: 2 damage per hit
             }
         }
     }
