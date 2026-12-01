@@ -1,20 +1,23 @@
 use bevy::prelude::*;
 
+use crate::app::draw::DrawMode;
 use crate::app::ui::components::*;
 use crate::app::ui::input::{FocusedInput, InputKind};
-
 pub fn update_text(
     time: Res<Time<Fixed>>,
     sim: Res<crate::app::SimWorld>,
     focused: Res<FocusedInput>,
-    mut step_text: Query<&mut Text, (With<StepText>, Without<InputFieldText>, Without<PauseText>, Without<MultiMutText>)>,
+    draw: Res<crate::app::draw::DrawState>,
+    mut step_text: Query<&mut Text, (With<StepText>, Without<InputFieldText>, Without<PauseText>, Without<MultiMutText>, Without<DrawModeText>, Without<BrushSizeText>)>,
     mut pause_text: Query<
         &mut Text,
-        (With<PauseText>, Without<StepText>, Without<InputFieldText>, Without<MultiMutText>),
+        (With<PauseText>, Without<StepText>, Without<InputFieldText>, Without<MultiMutText>, Without<DrawModeText>, Without<BrushSizeText>),
     >,
-    mut multi_text: Query<(&mut Text, &mut TextColor), (With<MultiMutText>, Without<InputFieldText>, Without<StepText>, Without<PauseText>)>,
-    mut fill: Query<&mut Node, With<SpeedFill>>,
-    mut input_texts: Query<(&InputFieldText, &mut Text)>,
+    mut multi_text: Query<(&mut Text, &mut TextColor), (With<MultiMutText>, Without<InputFieldText>, Without<StepText>, Without<PauseText>, Without<DrawModeText>, Without<BrushSizeText>)>,
+    mut draw_text: Query<&mut Text, (With<DrawModeText>, Without<InputFieldText>, Without<StepText>, Without<PauseText>, Without<MultiMutText>, Without<BrushSizeText>)>,
+    mut fill: Query<&mut Node, (With<SpeedFill>, Without<BrushSizeFill>)>,
+    mut brush_fill: Query<&mut Node, (With<BrushSizeFill>, Without<SpeedFill>)>,
+    mut input_texts: Query<(&InputFieldText, &mut Text), (Without<DrawModeText>, Without<BrushSizeText>, Without<StepText>, Without<PauseText>, Without<MultiMutText>)>,
 ) {
     let tps = (1.0 / time.timestep().as_secs_f64().max(0.001)).clamp(1.0, 1000.0);
 
@@ -32,6 +35,16 @@ pub fn update_text(
             **t = "OFF".to_string();
             c.0 = Color::srgb(0.8, 0.2, 0.2);
         }
+    }
+    if let Ok(mut t) = draw_text.single_mut() {
+        let label = match draw.mode {
+            DrawMode::Pointer => "Draw Mode: Pointer".to_string(),
+            DrawMode::Food => "Draw Mode: Food".to_string(),
+            DrawMode::Wall => "Draw Mode: Wall".to_string(),
+            DrawMode::Kill => "Draw Mode: Kill".to_string(),
+            DrawMode::Erase => "Draw Mode: Erase".to_string(),
+        };
+        **t = label;
     }
 
     let prod_str = format!("{:.0}%", sim.0.production_chance * 100.0);
@@ -65,5 +78,10 @@ pub fn update_text(
     if let Ok(mut node) = fill.single_mut() {
         let pct = ((tps - 1.0) / 999.0) * 100.0;
         node.width = Val::Percent(pct as f32);
+    }
+
+    if let Ok(mut node) = brush_fill.single_mut() {
+        let pct = ((draw.brush_size - 1) as f32 / 8.0) * 100.0;
+        node.width = Val::Percent(pct.clamp(0.0, 100.0));
     }
 }

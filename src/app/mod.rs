@@ -2,6 +2,7 @@
 //! Simulation rules live in `sim` and must not depend on Bevy.
 
 mod camera;
+mod draw;
 mod grid;
 mod inspect;
 mod organisms;
@@ -26,6 +27,7 @@ pub fn run() {
         .init_resource::<inspect::InspectorLastId>()
         .init_resource::<inspect::InspectorStatsText>()
         .init_resource::<inspect::InspectorBrainTexts>()
+        .init_resource::<draw::DrawState>()
         .insert_resource(Time::<Fixed>::from_seconds(0.01))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -35,19 +37,21 @@ pub fn run() {
             }),
             ..default()
         }))
-        .add_systems(Startup, (camera::setup, ui::setup, inspect::setup_inspect))
+        .add_systems(Startup, (camera::setup, ui::setup, inspect::setup_inspect, draw::setup_brush_cursor))
         .add_systems(FixedUpdate, step_sim)
         .add_systems(
             Update,
             (
                 camera::zoom,
                 camera::pan,
+                ui::interact,
                 inspect::handle_click,
+                draw::handle_draw,
+                draw::reset_last_painted,
                 grid::draw,
                 organisms::draw,
                 inspect::draw_outline,
                 inspect::update_inspector_window,
-                ui::interact,
                 ui::update_text,
             ),
         )

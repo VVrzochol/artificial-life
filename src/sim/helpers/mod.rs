@@ -164,6 +164,7 @@ pub fn attempt_move(
     cell_kind: &mut [u8],
     oi: u32,
     food: &[bool],
+    walls: &[bool],
     half_x: i32,
     half_y: i32,
     size_x: usize,
@@ -185,7 +186,7 @@ pub fn attempt_move(
         let y = ny + c.dy;
         x >= -half_x && x < half_x && y >= -half_y && y < half_y && {
             let i = (y + half_y) as usize * size_x + (x + half_x) as usize;
-            !occupied[i] && !food[i]
+            !occupied[i] && !food[i] && !walls[i]
         }
     });
     if can_move {

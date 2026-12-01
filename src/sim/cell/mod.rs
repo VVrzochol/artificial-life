@@ -8,6 +8,7 @@ pub enum CellKind {
     Armor = 4,
     Eye = 5,
     Food = 6,
+    Wall = 7,
 }
 
 impl CellKind {
@@ -21,6 +22,7 @@ impl CellKind {
             4 => Some(CellKind::Armor),
             5 => Some(CellKind::Eye),
             6 => Some(CellKind::Food),
+            7 => Some(CellKind::Wall),
             _ => None,
         }
     }
@@ -34,6 +36,7 @@ impl CellKind {
             CellKind::Armor => [0.5, 0.0, 1.0],       // Purple
             CellKind::Eye => [1.0, 1.0, 1.0],         // White
             CellKind::Food => [0.0, 0.3, 0.8],        // Brighter Blue
+            CellKind::Wall => [0.4, 0.4, 0.45],       // Gray
         }
     }
 }

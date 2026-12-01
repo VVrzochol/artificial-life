@@ -3,6 +3,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
+use crate::app::draw::{DrawMode, DrawState};
 use crate::app::ui::actions::{apply_action, UiAction};
 use crate::app::ui::components::*;
 use crate::app::ui::input::{FocusedInput, InputKind, apply_text_value};
@@ -11,22 +12,76 @@ pub fn interact(
     keys: Res<ButtonInput<KeyCode>>,
     mut buttons: Query<
         (&Interaction, &UiAction, &mut BackgroundColor),
-        (Changed<Interaction>, Without<SpeedSlider>, Without<InputField>),
+        (Changed<Interaction>, Without<SpeedSlider>, Without<InputField>, Without<DrawAction>),
     >,
-    mut input_fields: Query<(&Interaction, &InputField, &mut BackgroundColor, &mut BorderColor), Changed<Interaction>>,
-    sliders: Query<(&Interaction, &RelativeCursorPosition), With<SpeedSlider>>,
+    mut draw_buttons: Query<
+        (&Interaction, &DrawAction, &mut BackgroundColor),
+        Changed<Interaction>,
+    >,
+    // Current-state queries (no Changed filter) to detect hover/press on any frame
+    all_buttons: Query<&Interaction, With<Button>>,
+    all_input_fields: Query<&Interaction, With<InputField>>,
+    all_sliders: Query<&Interaction, Or<(With<SpeedSlider>, With<BrushSizeSlider>)>>,
+    mut input_fields: Query<(&Interaction, &InputField, &mut BackgroundColor, &mut BorderColor), (Changed<Interaction>, Without<DrawAction>)>,
+    speed_sliders: Query<(&Interaction, &RelativeCursorPosition), (With<SpeedSlider>, Without<BrushSizeSlider>)>,
+    brush_sliders: Query<(&Interaction, &RelativeCursorPosition), (With<BrushSizeSlider>, Without<SpeedSlider>)>,
     mut time: ResMut<Time<Fixed>>,
     mut sim: ResMut<crate::app::SimWorld>,
+    mut draw: ResMut<DrawState>,
     mut focused: ResMut<FocusedInput>,
-    mut input_texts: Query<(&InputFieldText, &mut Text)>,
+    mut input_texts: Query<(&InputFieldText, &mut Text), Without<BrushSizeText>>,
+    mut brush_text: Query<&mut Text, (With<BrushSizeText>, Without<InputFieldText>)>,
 ) {
+    // Check current hover/press state across ALL UI elements (not just changed ones)
+    // so ui_blocked stays true while mouse is held over UI, not just on the press frame.
+    let mut ui_hovered = false;
+    for interaction in &all_buttons {
+        if matches!(interaction, Interaction::Pressed | Interaction::Hovered) {
+            ui_hovered = true;
+        }
+    }
+    for interaction in &all_input_fields {
+        if matches!(interaction, Interaction::Pressed | Interaction::Hovered) {
+            ui_hovered = true;
+        }
+    }
+    for interaction in &all_sliders {
+        if matches!(interaction, Interaction::Pressed | Interaction::Hovered) {
+            ui_hovered = true;
+        }
+    }
+
     for (state, action, mut bg) in &mut buttons {
         match *state {
             Interaction::Pressed => {
+                ui_hovered = true;
                 *bg = BackgroundColor(Color::srgb(0.4, 0.4, 0.5));
                 apply_action(*action, &mut sim.0);
             }
-            Interaction::Hovered => *bg = BackgroundColor(Color::srgb(0.32, 0.32, 0.38)),
+            Interaction::Hovered => {
+                ui_hovered = true;
+                *bg = BackgroundColor(Color::srgb(0.32, 0.32, 0.38));
+            }
+            Interaction::None => *bg = BackgroundColor(Color::srgb(0.25, 0.25, 0.3)),
+        }
+    }
+
+    for (state, action, mut bg) in &mut draw_buttons {
+        match *state {
+            Interaction::Pressed => {
+                ui_hovered = true;
+                *bg = BackgroundColor(Color::srgb(0.4, 0.4, 0.5));
+                draw.mode = action.0;
+                if draw.mode != DrawMode::Pointer {
+                    sim.0.paused = true;
+                } else {
+                    sim.0.paused = false;
+                }
+            }
+            Interaction::Hovered => {
+                ui_hovered = true;
+                *bg = BackgroundColor(Color::srgb(0.32, 0.32, 0.38));
+            }
             Interaction::None => *bg = BackgroundColor(Color::srgb(0.25, 0.25, 0.3)),
         }
     }
@@ -39,6 +94,7 @@ pub fn interact(
     for (state, field, mut bg, mut border) in &mut input_fields {
         match *state {
             Interaction::Pressed => {
+                ui_hovered = true;
                 *bg = BackgroundColor(Color::srgb(0.25, 0.25, 0.3));
                 *border = BorderColor::all(Color::srgb(0.3, 0.7, 0.9));
                 focused.kind = Some(field.kind);
@@ -61,6 +117,7 @@ pub fn interact(
                 }
             }
             Interaction::Hovered => {
+                ui_hovered = true;
                 *bg = BackgroundColor(Color::srgb(0.2, 0.2, 0.24));
                 *border = BorderColor::all(Color::srgb(0.4, 0.4, 0.45));
             }
@@ -80,7 +137,8 @@ pub fn interact(
         }
     }
 
-    for (state, rel) in &sliders {
+    // Speed slider
+    for (state, rel) in &speed_sliders {
         if *state == Interaction::Pressed {
             if let Some(pos) = rel.normalized {
                 let t = ((pos.x + 0.5).clamp(0.0, 1.0)) as f64;
@@ -88,6 +146,35 @@ pub fn interact(
                 time.set_timestep(Duration::from_secs_f64(1.0 / tps));
             }
         }
+    }
+
+    // Brush size slider
+    for (state, rel) in &brush_sliders {
+        match *state {
+            Interaction::Pressed | Interaction::Hovered => ui_hovered = true,
+            Interaction::None => {}
+        }
+        if *state == Interaction::Pressed {
+            if let Some(pos) = rel.normalized {
+                let t = ((pos.x + 0.5).clamp(0.0, 1.0)) as f64;
+                let size = 1 + ((t * 4.0) as u32) * 2; // odd sizes: 1, 3, 5, 7, 9
+                draw.brush_size = size;
+            }
+        }
+    }
+
+    // Also check speed slider hover
+    for (state, _rel) in &speed_sliders {
+        if matches!(*state, Interaction::Pressed | Interaction::Hovered) {
+            ui_hovered = true;
+        }
+    }
+
+    draw.ui_blocked = ui_hovered;
+
+    // Update brush size text
+    if let Ok(mut t) = brush_text.single_mut() {
+        **t = format!("Size: {}x{}", draw.brush_size, draw.brush_size);
     }
 
     let Some(kind) = focused.kind else { return };

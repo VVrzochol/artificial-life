@@ -38,6 +38,7 @@ pub fn tick_movement(sim: &mut crate::sim::Simulation) {
             &mut sim.cell_kind,
             oi as u32,
             &sim.food,
+            &sim.walls,
             half_x,
             half_y,
             size_x,

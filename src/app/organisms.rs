@@ -31,8 +31,11 @@ pub fn draw(
         Query<(&mut Sprite, &mut Transform, &mut Visibility), With<EyePupil>>,
     )>,
     sim: Res<SimWorld>,
+    draw: Res<crate::app::draw::DrawState>,
 ) {
-    if pool.drawn_step == Some(sim.0.step) {
+    if draw.mode == crate::app::draw::DrawMode::Pointer
+        && pool.drawn_step == Some(sim.0.step)
+    {
         return;
     }
     pool.drawn_step = Some(sim.0.step);
@@ -45,9 +48,26 @@ pub fn draw(
         Color::srgb(c[0], c[1], c[2])
     };
 
+    let wall_color = {
+        let c = CellKind::Wall.color();
+        Color::srgb(c[0], c[1], c[2])
+    };
+
     if sim.0.food_count() > 0 {
         for (x, y) in sim.0.food_cells() {
             place_cell(&mut commands, &mut pool, &mut q_set.p0(), &mut cell_i, x, y, food_color);
+        }
+    }
+
+    // Render walls
+    let size_x = sim.0.size_x();
+    let half_x = sim.0.world_half_x;
+    let half_y = sim.0.world_half_y;
+    for (i, &has_wall) in sim.0.walls().iter().enumerate() {
+        if has_wall {
+            let x = (i % size_x) as i32 - half_x;
+            let y = (i / size_x) as i32 - half_y;
+            place_cell(&mut commands, &mut pool, &mut q_set.p0(), &mut cell_i, x, y, wall_color);
         }
     }
 

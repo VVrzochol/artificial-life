@@ -416,7 +416,7 @@ fn test_cell_kind_from_u8() {
     assert_eq!(CellKind::from_u8(4), Some(CellKind::Armor));
     assert_eq!(CellKind::from_u8(5), Some(CellKind::Eye));
     assert_eq!(CellKind::from_u8(6), Some(CellKind::Food));
-    assert_eq!(CellKind::from_u8(7), None);
+    assert_eq!(CellKind::from_u8(7), Some(CellKind::Wall));
     assert_eq!(CellKind::from_u8(255), None);
 }
 
@@ -429,6 +429,7 @@ fn test_cell_kind_colors() {
     assert_eq!(CellKind::Armor.color(), [0.5, 0.0, 1.0]);
     assert_eq!(CellKind::Eye.color(), [1.0, 1.0, 1.0]);
     assert_eq!(CellKind::Food.color(), [0.0, 0.3, 0.8]);
+    assert_eq!(CellKind::Wall.color(), [0.4, 0.4, 0.45]);
 }
 
 #[test]

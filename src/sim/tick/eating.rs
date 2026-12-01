@@ -15,7 +15,7 @@ pub fn tick_eating(sim: &mut crate::sim::Simulation) {
             for (nx, ny) in neighbors4(cx, cy) {
                 if sim.in_bounds(nx, ny) {
                     let fi = sim.idx(nx, ny);
-                    if sim.food[fi] {
+                    if sim.food[fi] && !sim.walls[fi] {
                         sim.food[fi] = false;
                         sim.food_count = sim.food_count.saturating_sub(1);
                         sim.organisms[oi].energy += 10.0;

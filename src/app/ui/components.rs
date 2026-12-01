@@ -26,3 +26,18 @@ pub struct InputFieldText {
 
 #[derive(Component)]
 pub struct MultiMutText;
+
+#[derive(Component)]
+pub struct DrawModeText;
+
+#[derive(Component, Clone, Copy)]
+pub struct DrawAction(pub crate::app::draw::DrawMode);
+
+#[derive(Component)]
+pub struct BrushSizeSlider;
+
+#[derive(Component)]
+pub struct BrushSizeFill;
+
+#[derive(Component)]
+pub struct BrushSizeText;

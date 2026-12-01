@@ -12,6 +12,7 @@ pub fn resize_world(sim: &mut crate::sim::Simulation, half_x: i32, half_y: i32) 
     let mut new_occupied = vec![false; new_cells];
     let mut new_owner = vec![NO_OWNER; new_cells];
     let mut new_cell_kind = vec![NO_KIND; new_cells];
+    let mut new_walls = vec![false; new_cells];
 
     let old_size_x = sim.size_x();
     let old_half_x = sim.world_half_x;
@@ -24,6 +25,9 @@ pub fn resize_world(sim: &mut crate::sim::Simulation, half_x: i32, half_y: i32) 
                 let new_i = idx(x, y, half_x, half_y, new_size_x);
                 if sim.food[old_i] {
                     new_food[new_i] = true;
+                }
+                if sim.walls[old_i] {
+                    new_walls[new_i] = true;
                 }
                 if sim.occupied[old_i] {
                     new_occupied[new_i] = true;
@@ -38,6 +42,7 @@ pub fn resize_world(sim: &mut crate::sim::Simulation, half_x: i32, half_y: i32) 
     sim.world_half_y = half_y;
 
     sim.food = new_food;
+    sim.walls = new_walls;
     sim.occupied = new_occupied;
     sim.owner = new_owner;
     sim.cell_kind = new_cell_kind;

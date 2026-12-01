@@ -53,7 +53,7 @@ pub fn tick_reproduction(sim: &mut crate::sim::Simulation) {
                 let y = by + c.dy;
                 sim.in_bounds(x, y) && {
                     let i = sim.idx(x, y);
-                    !sim.occupied[i] && !sim.food[i]
+                    !sim.occupied[i] && !sim.food[i] && !sim.walls[i]
                 }
             });
             if !child_ok {
@@ -73,6 +73,10 @@ pub fn tick_reproduction(sim: &mut crate::sim::Simulation) {
             child_lineage.push(sim.organisms[oi].id);
 
             let child_hash = child_genome.species_hash();
+            // Always record the parent's body for its species so the ancestor
+            // chain can render every generation, not only speciation events.
+            sim.species_bodies
+                .insert(parent_species_id, sim.organisms[oi].genome.cells.clone());
             let (child_species_id, child_species_parent) = if new_species {
                 // Check if this genome hash already exists as a species
                 if let Some(&existing_id) = sim.species_hash_to_id.get(&child_hash) {
@@ -81,7 +85,7 @@ pub fn tick_reproduction(sim: &mut crate::sim::Simulation) {
                     let sid = sim.next_species_id;
                     sim.next_species_id += 1;
                     sim.species_parent.insert(sid, Some(parent_species_id));
-                    sim.species_bodies.insert(parent_species_id, sim.organisms[oi].genome.cells.clone());
+                    sim.species_bodies.insert(sid, child_genome.cells.clone());
                     sim.species_hash_to_id.insert(child_hash, sid);
                     (sid, Some(parent_species_id))
                 }

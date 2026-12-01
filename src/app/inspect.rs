@@ -2,8 +2,10 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
+use crate::app::draw::{DrawMode, DrawState};
 use crate::app::grid::CELL_SIZE;
 use crate::app::SimWorld;
+use crate::app::ui::components::{BrushSizeText, DrawModeText, InputFieldText, MultiMutText, PauseText, StepText};
 use crate::sim::{BodyCell, CellKind};
 
 #[derive(Resource, Default)]
@@ -70,7 +72,21 @@ pub fn handle_click(
     camera_q: Query<(&Camera, &GlobalTransform)>,
     mut sim: ResMut<SimWorld>,
     mut selected: ResMut<SelectedOrganism>,
+    draw: Res<DrawState>,
+    ui_interactions: Query<&Interaction, With<Button>>,
 ) {
+    if draw.mode != DrawMode::Pointer {
+        return;
+    }
+    if draw.ui_blocked {
+        return;
+    }
+    // Block clicks when cursor is over any UI button/input/slider
+    for interaction in &ui_interactions {
+        if matches!(interaction, Interaction::Hovered | Interaction::Pressed) {
+            return;
+        }
+    }
     if !mouse.just_pressed(MouseButton::Left) {
         return;
     }
@@ -95,8 +111,12 @@ pub fn handle_click(
     if let Some(fid) = found {
         selected.id = Some(fid);
         sim.0.paused = true;
+        #[cfg(feature = "debug")]
+        eprintln!("[DEBUG] Selected organism {}", fid);
     } else {
         selected.id = None;
+        #[cfg(feature = "debug")]
+        eprintln!("[DEBUG] Deselected (click on empty space)");
     }
 }
 
@@ -147,31 +167,43 @@ pub fn update_inspector_window(
     mut body: ResMut<InspectorBody>,
     mut lineage_index: ResMut<LineageViewIndex>,
     mut commands: Commands,
-    mut text_q: Query<&mut Text>,
+    mut text_q: Query<&mut Text, (Without<InputFieldText>, Without<BrushSizeText>, Without<DrawModeText>, Without<StepText>, Without<PauseText>, Without<MultiMutText>)>,
     keys: Res<ButtonInput<KeyCode>>,
 ) {
     // Always process key input first so navigation works even on early-return frames
     if selected.id.is_some() {
         if keys.just_pressed(KeyCode::ArrowLeft) {
+            #[cfg(feature = "debug")]
+            eprintln!("[DEBUG] ArrowLeft pressed, lineage_index: {} -> {}", lineage_index.0, lineage_index.0.saturating_sub(1));
             lineage_index.0 = lineage_index.0.saturating_sub(1);
         }
         if keys.just_pressed(KeyCode::ArrowRight) {
+            #[cfg(feature = "debug")]
+            eprintln!("[DEBUG] ArrowRight pressed, lineage_index: {} -> {}", lineage_index.0, lineage_index.0.saturating_add(1));
             lineage_index.0 = lineage_index.0.saturating_add(1);
         }
     }
 
     // deselected: clean up popups (despawn children first, then parent)
     if last_id.0.is_some() && selected.id.is_none() {
+        #[cfg(feature = "debug")]
+        eprintln!("[DEBUG] Deselecting organism, cleaning up popups");
         for e in children.entities.drain(..) {
-            commands.entity(e).despawn();
+            if commands.get_entity(e).is_ok() {
+                commands.entity(e).despawn();
+            }
         }
         stats_text.0 = None;
         brain_texts.0.clear();
         if let Some(e) = window.0.take() {
-            commands.entity(e).despawn();
+            if commands.get_entity(e).is_ok() {
+                commands.entity(e).despawn();
+            }
         }
         if let Some(e) = body.0.take() {
-            commands.entity(e).despawn();
+            if commands.get_entity(e).is_ok() {
+                commands.entity(e).despawn();
+            }
         }
     }
 
@@ -203,10 +235,22 @@ pub fn update_inspector_window(
     if let Some(id) = selected.id {
         let org_exists = sim.0.organisms().iter().any(|o| o.id == id);
         if !org_exists {
+            #[cfg(feature = "debug")]
+            eprintln!("[DEBUG] Selected organism {} no longer exists, deselecting", id);
             selected.id = None;
             last_id.0 = None;
             stats_text.0 = None;
             brain_texts.0.clear();
+            if let Some(e) = window.0.take() {
+                if commands.get_entity(e).is_ok() {
+                    commands.entity(e).despawn();
+                }
+            }
+            if let Some(e) = body.0.take() {
+                if commands.get_entity(e).is_ok() {
+                    commands.entity(e).despawn();
+                }
+            }
             return;
         }
     }
@@ -214,8 +258,12 @@ pub fn update_inspector_window(
     last_lineage_index.0 = lineage_index.0;
 
     // clean up previous entities
+    #[cfg(feature = "debug")]
+    eprintln!("[DEBUG] Rebuilding inspector: selected.id={:?}, lineage_index={}, was_new_selection={}", selected.id, lineage_index.0, was_new_selection);
     for e in children.entities.drain(..) {
-        commands.entity(e).despawn();
+        if commands.get_entity(e).is_ok() {
+            commands.entity(e).despawn();
+        }
     }
     stats_text.0 = None;
     brain_texts.0.clear();
@@ -225,10 +273,14 @@ pub fn update_inspector_window(
 
         // despawn old parent entities to prevent stacking dark layers
         if let Some(e) = window.0.take() {
-            commands.entity(e).despawn();
+            if commands.get_entity(e).is_ok() {
+                commands.entity(e).despawn();
+            }
         }
         if let Some(e) = body.0.take() {
-            commands.entity(e).despawn();
+            if commands.get_entity(e).is_ok() {
+                commands.entity(e).despawn();
+            }
         }
 
         // spawn root window entity
@@ -304,6 +356,9 @@ pub fn update_inspector_window(
             sim.0.species_bodies().get(&view_species_id).cloned().unwrap_or_else(|| org.genome.cells.clone())
         };
         let has_body = clamped_view > 0 && sim.0.species_bodies().contains_key(&view_species_id);
+        #[cfg(feature = "debug")]
+        eprintln!("[DEBUG] Body view: clamped_view={}, view_species_id={}, has_body={}, species_bodies has {} entries, species_parent has {} entries",
+            clamped_view, view_species_id, has_body, sim.0.species_bodies().len(), sim.0.species_parent().len());
         let body_to_show = if has_body { &view_cells } else { &org.genome.cells };
 
         let minx = body_to_show.iter().map(|c| c.dx).min().unwrap_or(0);
