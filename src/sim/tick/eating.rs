@@ -20,6 +20,7 @@ pub fn tick_eating(sim: &mut crate::sim::Simulation) {
                         sim.food_count = sim.food_count.saturating_sub(1);
                         sim.organisms[oi].energy += 10.0;
                         sim.organisms[oi].food_eaten += 1;
+                        sim.organisms[oi].total_food_eaten += 1;
                     }
                 }
             }

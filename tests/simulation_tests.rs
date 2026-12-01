@@ -1,6 +1,6 @@
 use af_1::sim::{Simulation, Genome, Brain, Rng, CellKind, Organism};
 use af_1::sim::cell::BodyCell;
-use af_1::sim::brain::{Op, Program};
+use af_1::sim::brain::Op;
 
 #[test]
 fn test_simulation_creation() {
@@ -170,17 +170,23 @@ fn test_armor_blocks_killer() {
     // So we put armor on both cells of org1
     let mut org2 = Organism {
         id: 1,
+        parent_id: None,
+        lineage: vec![],
         x: 2,
         y: 0,
         energy: 100.0,
         age: 0,
         food_eaten: 0,
+        total_food_eaten: 0,
+        times_reproduced: 0,
         damage: 0,
         genome: Genome { cells: vec![] },
         brain: Brain::new(),
         move_dir: (0, 1),
         move_count: 0,
         move_range: 4,
+        species_id: 1,
+        species_parent: None,
     };
     // Put armor on the center pivot cell (mouth replaced with armor)
     org2.genome.cells.push(BodyCell {
@@ -300,7 +306,7 @@ fn test_genome_mutation_preserves_center() {
     let mut genome = Genome::starter();
     
     for _ in 0..100 {
-        genome.mutate(&mut rng);
+        genome.mutate(&mut rng, true);
     }
     
     assert!(genome.cells.iter().any(|c| c.dx == 0 && c.dy == 0));
@@ -329,8 +335,8 @@ fn test_genome_has_mover_eye_detection() {
 fn test_brain_default_decisions() {
     let brain = Brain::new();
     
-    // Default brain has empty program (all Nop)
-    assert_eq!(brain.program.instructions[0], Op::Nop);
+    // Default brain starts with starter program
+    assert_eq!(brain.program.instructions[0], Op::SenseFood);
     assert_eq!(brain.pc, 0);
     assert_eq!(brain.memory, [0, 0, 0, 0]);
 }

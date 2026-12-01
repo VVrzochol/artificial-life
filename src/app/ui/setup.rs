@@ -39,6 +39,7 @@ pub fn setup(mut commands: Commands) {
             })
             .with_children(|row| {
                 spawn_action_button(row, "Stop", PauseText, UiAction::TogglePause);
+                spawn_action_button(row, "Step", (), UiAction::Step);
                 spawn_action_button(row, "Reset", (), UiAction::Reset);
                 spawn_action_button(row, "Clear", (), UiAction::Clear);
             });
@@ -49,8 +50,10 @@ pub fn setup(mut commands: Commands) {
             spawn_row(root, "Lifespan", (), UiAction::LifeDown, UiAction::LifeUp, InputKind::Lifespan);
             spawn_row(root, "Max organisms", (), UiAction::MaxDown, UiAction::MaxUp, InputKind::MaxOrganisms);
             spawn_row(root, "Mutation", (), UiAction::MutDown, UiAction::MutUp, InputKind::Mutation);
+            spawn_row(root, "Energy Cost", (), UiAction::EnergyCostDown, UiAction::EnergyCostUp, InputKind::EnergyCost);
             spawn_row(root, "World W", (), UiAction::WorldSizeXDown, UiAction::WorldSizeXUp, InputKind::WorldSizeX);
             spawn_row(root, "World H", (), UiAction::WorldSizeYDown, UiAction::WorldSizeYUp, InputKind::WorldSizeY);
+            spawn_multi_toggle_row(root);
         });
 }
 
@@ -181,6 +184,7 @@ fn spawn_input_field(parent: &mut ChildSpawnerCommands, kind: InputKind) {
         InputKind::Lifespan => "50",
         InputKind::MaxOrganisms => "1000",
         InputKind::Mutation => "5",
+        InputKind::EnergyCost => "0.3",
         InputKind::WorldSizeX => "100",
         InputKind::WorldSizeY => "75",
         InputKind::Tps => "5",
@@ -236,6 +240,36 @@ fn spawn_button(parent: &mut ChildSpawnerCommands, label: &str, action: UiAction
                     ..default()
                 },
                 TextColor(Color::WHITE),
+            ));
+        });
+}
+
+fn spawn_multi_toggle_row(parent: &mut ChildSpawnerCommands) {
+    parent
+        .spawn(Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(6.0),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Text::new("Multi-mutate: "),
+                TextFont {
+                    font_size: 16.0,
+                    ..default()
+                },
+                TextColor(Color::WHITE),
+            ));
+            spawn_button(row, "", UiAction::ToggleMultiMut);
+            row.spawn((
+                Text::new("OFF"),
+                TextFont {
+                    font_size: 16.0,
+                    ..default()
+                },
+                TextColor(Color::srgb(0.8, 0.2, 0.2)),
+                MultiMutText,
             ));
         });
 }

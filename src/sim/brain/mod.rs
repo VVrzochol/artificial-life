@@ -96,7 +96,7 @@ impl Op {
     }
 
     pub fn mutate(&self, rng: &mut Rng) -> Self {
-        if rng.next_f32() < 0.3 {
+        if rng.next_f32() < 0.6 {
             return Self::random(rng);
         }
         *self
@@ -128,24 +128,28 @@ impl Program {
     }
 
     pub fn mutate(&mut self, rng: &mut Rng) {
-        if rng.next_f32() < 0.3 && !self.instructions.is_empty() {
+        if rng.next_f32() < 0.6 && !self.instructions.is_empty() {
             let i = (rng.next_u64() as usize) % self.instructions.len();
             self.instructions[i] = self.instructions[i].mutate(rng);
         }
-        if rng.next_f32() < 0.1 && self.instructions.len() < MAX_INSTRUCTIONS {
+        if rng.next_f32() < 0.5 && self.instructions.len() < MAX_INSTRUCTIONS {
             let i = (rng.next_u64() as usize) % (self.instructions.len() + 1);
             self.instructions.insert(i, Op::random(rng));
             if self.instructions.len() > MAX_INSTRUCTIONS {
                 self.instructions.pop();
             }
         }
-        if rng.next_f32() < 0.1 && self.instructions.len() > 4 {
+        if rng.next_f32() < 0.3 && self.instructions.len() > 4 {
+            let i = (rng.next_u64() as usize) % self.instructions.len();
+            let j = (rng.next_u64() as usize) % self.instructions.len();
+            self.instructions.swap(i, j);
+        }
+        if rng.next_f32() < 0.3 && self.instructions.len() > 4 {
             let i = (rng.next_u64() as usize) % self.instructions.len();
             self.instructions.remove(i);
             self.instructions.push(Op::Nop);
         }
     }
-
     #[allow(dead_code)]
     pub fn crossover(&self, other: &Self, rng: &mut Rng) -> Self {
         let mut child = Self::new();
@@ -175,8 +179,17 @@ pub struct Brain {
 
 impl Brain {
     pub fn new() -> Self {
+        let mut p = Program::new();
+        // default starter program
+        p.instructions[0] = Op::SenseFood;
+        p.instructions[1] = Op::IfFood;
+        p.instructions[2] = Op::AimAtFood;
+        p.instructions[3] = Op::MoveForward;
+        p.instructions[4] = Op::SenseEnemy;
+        p.instructions[5] = Op::IfEnemy;
+        p.instructions[6] = Op::Flee;
         Self {
-            program: Program::new(),
+            program: p,
             pc: 0,
             memory: [0; 4],
             flags: [false; 4],

@@ -3,6 +3,7 @@
 
 mod camera;
 mod grid;
+mod inspect;
 mod organisms;
 mod ui;
 
@@ -19,6 +20,12 @@ pub fn run() {
         .insert_resource(SimWorld(Simulation::new()))
         .init_resource::<organisms::RenderPool>()
         .init_resource::<organisms::PupilPool>()
+        .init_resource::<inspect::SelectedOrganism>()
+        .init_resource::<inspect::OutlineEntities>()
+        .init_resource::<inspect::InspectorChildren>()
+        .init_resource::<inspect::InspectorLastId>()
+        .init_resource::<inspect::InspectorStatsText>()
+        .init_resource::<inspect::InspectorBrainTexts>()
         .insert_resource(Time::<Fixed>::from_seconds(0.01))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -28,15 +35,18 @@ pub fn run() {
             }),
             ..default()
         }))
-        .add_systems(Startup, (camera::setup, ui::setup))
+        .add_systems(Startup, (camera::setup, ui::setup, inspect::setup_inspect))
         .add_systems(FixedUpdate, step_sim)
         .add_systems(
             Update,
             (
                 camera::zoom,
                 camera::pan,
+                inspect::handle_click,
                 grid::draw,
                 organisms::draw,
+                inspect::draw_outline,
+                inspect::update_inspector_window,
                 ui::interact,
                 ui::update_text,
             ),

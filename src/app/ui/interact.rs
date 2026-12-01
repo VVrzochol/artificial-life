@@ -31,6 +31,11 @@ pub fn interact(
         }
     }
 
+    // Space toggles pause
+    if keys.just_pressed(KeyCode::Space) {
+        apply_action(UiAction::TogglePause, &mut sim.0);
+    }
+
     for (state, field, mut bg, mut border) in &mut input_fields {
         match *state {
             Interaction::Pressed => {
@@ -42,6 +47,7 @@ pub fn interact(
                     InputKind::Lifespan => format!("{:.0}", sim.0.lifespan_multiplier),
                     InputKind::MaxOrganisms => format!("{}", sim.0.max_organisms),
                     InputKind::Mutation => format!("{:.0}", sim.0.mutation_rate * 100.0),
+                    InputKind::EnergyCost => format!("{:.2}", sim.0.energy_cost),
                     InputKind::WorldSizeX => format!("{}", sim.0.world_half_x * 2),
                     InputKind::WorldSizeY => format!("{}", sim.0.world_half_y * 2),
                     InputKind::Tps => format!("{:.0}", 1.0 / time.timestep().as_secs_f64()),

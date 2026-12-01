@@ -1,5 +1,9 @@
 ﻿//! Pure simulation core (no Bevy dependencies).
 
+use std::collections::HashMap;
+
+use self::helpers::{DEFAULT_WORLD_HALF_X, DEFAULT_WORLD_HALF_Y, NO_KIND, NO_OWNER};
+
 pub mod brain;
 pub mod cell;
 pub mod genome;
@@ -10,9 +14,8 @@ pub mod helpers;
 pub mod tick;
 
 pub use brain::Brain;
-pub use cell::CellKind;
+pub use cell::{BodyCell, CellKind};
 pub use genome::Genome;
-pub use helpers::{DEFAULT_WORLD_HALF_X, DEFAULT_WORLD_HALF_Y, NO_OWNER, NO_KIND};
 pub use organism::Organism;
 pub use rng::Rng;
 
@@ -35,8 +38,16 @@ pub struct Simulation {
     pub lifespan_multiplier: f32,
     pub max_organisms: usize,
     pub mutation_rate: f32,
+    pub energy_cost: f32,
     pub world_half_x: i32,
     pub world_half_y: i32,
+    #[allow(dead_code)]
+    pub ancestor_bodies: HashMap<u64, Vec<BodyCell>>,
+    pub next_species_id: u64,
+    pub species_bodies: HashMap<u64, Vec<BodyCell>>,
+    pub species_parent: HashMap<u64, Option<u64>>,
+    pub species_hash_to_id: HashMap<u64, u64>,
+    pub multiple_mutations: bool,
 }
 
 impl Simulation {
@@ -49,6 +60,8 @@ impl Simulation {
         let size_y = (half_y as usize) * 2;
         let cells = size_x * size_y;
         let starter_genome = Genome::starter();
+        let starter_hash = starter_genome.species_hash();
+        let starter_cells = starter_genome.cells.clone();
         let has_eyes = starter_genome.has_eyes();
         let has_mover = starter_genome.has_mover();
         let brain = if has_eyes && has_mover {
@@ -58,18 +71,28 @@ impl Simulation {
         };
         let organisms = vec![Organism {
             id: 0,
+            parent_id: None,
+            lineage: vec![],
             x: 0,
             y: 0,
             energy: 100.0,
             age: 0,
             food_eaten: 0,
+            total_food_eaten: 0,
+            times_reproduced: 0,
             damage: 0,
             genome: starter_genome,
             brain,
             move_dir: (0, 1),
             move_count: 0,
             move_range: 4,
+            species_id: 0,
+            species_parent: None,
         }];
+        let mut species_hash_to_id = HashMap::new();
+        species_hash_to_id.insert(starter_hash, 0);
+        let mut species_bodies = HashMap::new();
+        species_bodies.insert(0, starter_cells);
         Self {
             organisms,
             food: vec![false; cells],
@@ -88,8 +111,15 @@ impl Simulation {
             lifespan_multiplier: 50.0,
             max_organisms: 600,
             mutation_rate: 0.08,
+            energy_cost: 0.3,
             world_half_x: half_x,
             world_half_y: half_y,
+            ancestor_bodies: HashMap::new(),
+            next_species_id: 1,
+            species_bodies,
+            species_parent: HashMap::new(),
+            species_hash_to_id,
+            multiple_mutations: false,
         }
     }
 
@@ -107,6 +137,29 @@ impl Simulation {
     #[allow(dead_code)]
     pub fn organisms_mut(&mut self) -> &mut Vec<Organism> {
         &mut self.organisms
+    }
+
+    #[allow(dead_code)]
+    pub fn ancestor_bodies(&self) -> &HashMap<u64, Vec<BodyCell>> {
+        &self.ancestor_bodies
+    }
+
+    #[allow(dead_code)]
+    pub fn ancestor_bodies_mut(&mut self) -> &mut HashMap<u64, Vec<BodyCell>> {
+        &mut self.ancestor_bodies
+    }
+
+    pub fn species_bodies(&self) -> &HashMap<u64, Vec<BodyCell>> {
+        &self.species_bodies
+    }
+
+    pub fn species_parent(&self) -> &HashMap<u64, Option<u64>> {
+        &self.species_parent
+    }
+
+    #[allow(dead_code)]
+    pub fn next_species_id(&self) -> u64 {
+        self.next_species_id
     }
 
     pub fn food_count(&self) -> usize {
@@ -133,6 +186,7 @@ impl Simulation {
         let lifespan_multiplier = self.lifespan_multiplier;
         let max_organisms = self.max_organisms;
         let mutation_rate = self.mutation_rate;
+        let multiple_mutations = self.multiple_mutations;
         let half_x = self.world_half_x;
         let half_y = self.world_half_y;
         *self = Self::with_size(half_x, half_y);
@@ -140,14 +194,15 @@ impl Simulation {
         self.lifespan_multiplier = lifespan_multiplier;
         self.max_organisms = max_organisms;
         self.mutation_rate = mutation_rate;
+        self.multiple_mutations = multiple_mutations;
         self.paused = true;
     }
-
     pub fn clear(&mut self) {
         let production_chance = self.production_chance;
         let lifespan_multiplier = self.lifespan_multiplier;
         let max_organisms = self.max_organisms;
         let mutation_rate = self.mutation_rate;
+        let multiple_mutations = self.multiple_mutations;
         let half_x = self.world_half_x;
         let half_y = self.world_half_y;
         *self = Self::with_size(half_x, half_y);
@@ -155,6 +210,7 @@ impl Simulation {
         self.lifespan_multiplier = lifespan_multiplier;
         self.max_organisms = max_organisms;
         self.mutation_rate = mutation_rate;
+        self.multiple_mutations = multiple_mutations;
         self.paused = true;
         // Clear all organisms and food
         self.organisms.clear();

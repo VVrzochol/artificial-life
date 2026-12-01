@@ -4,7 +4,7 @@ pub fn tick_aging(sim: &mut crate::sim::Simulation) {
     for org in &mut sim.organisms {
         org.age += 1;
         // Energy cost per cell per tick
-        let cell_cost = org.genome.cells.len() as f32 * 0.3;
+        let cell_cost = org.genome.cells.len() as f32 * sim.energy_cost;
         org.energy -= cell_cost;
     }
     sim.survivors.clear();

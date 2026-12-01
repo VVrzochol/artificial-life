@@ -15,6 +15,7 @@ pub enum InputKind {
     Lifespan,
     MaxOrganisms,
     Mutation,
+    EnergyCost,
     WorldSizeX,
     WorldSizeY,
     Tps,
@@ -40,6 +41,11 @@ pub fn apply_text_value(kind: InputKind, text: &str, sim: &mut Simulation) {
         InputKind::Mutation => {
             if let Ok(v) = text.parse::<f32>() {
                 sim.mutation_rate = (v / 100.0).clamp(0.0, 1.0);
+            }
+        }
+        InputKind::EnergyCost => {
+            if let Ok(v) = text.parse::<f32>() {
+                sim.energy_cost = v.clamp(0.0, 5.0);
             }
         }
         InputKind::WorldSizeX => {

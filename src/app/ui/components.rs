@@ -23,3 +23,6 @@ pub struct InputField {
 pub struct InputFieldText {
     pub kind: InputKind,
 }
+
+#[derive(Component)]
+pub struct MultiMutText;

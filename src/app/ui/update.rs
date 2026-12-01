@@ -7,11 +7,12 @@ pub fn update_text(
     time: Res<Time<Fixed>>,
     sim: Res<crate::app::SimWorld>,
     focused: Res<FocusedInput>,
-    mut step_text: Query<&mut Text, (With<StepText>, Without<InputFieldText>)>,
+    mut step_text: Query<&mut Text, (With<StepText>, Without<InputFieldText>, Without<PauseText>, Without<MultiMutText>)>,
     mut pause_text: Query<
         &mut Text,
-        (With<PauseText>, Without<StepText>, Without<InputFieldText>),
+        (With<PauseText>, Without<StepText>, Without<InputFieldText>, Without<MultiMutText>),
     >,
+    mut multi_text: Query<(&mut Text, &mut TextColor), (With<MultiMutText>, Without<InputFieldText>, Without<StepText>, Without<PauseText>)>,
     mut fill: Query<&mut Node, With<SpeedFill>>,
     mut input_texts: Query<(&InputFieldText, &mut Text)>,
 ) {
@@ -23,11 +24,21 @@ pub fn update_text(
     if let Ok(mut t) = pause_text.single_mut() {
         **t = if sim.0.paused { "Start".to_string() } else { "Stop".to_string() };
     }
+    if let Ok((mut t, mut c)) = multi_text.single_mut() {
+        if sim.0.multiple_mutations {
+            **t = "ON".to_string();
+            c.0 = Color::srgb(0.2, 0.8, 0.2);
+        } else {
+            **t = "OFF".to_string();
+            c.0 = Color::srgb(0.8, 0.2, 0.2);
+        }
+    }
 
     let prod_str = format!("{:.0}%", sim.0.production_chance * 100.0);
     let life_str = format!("{:.0}x", sim.0.lifespan_multiplier);
     let max_str = format!("{}", sim.0.max_organisms);
     let mut_str = format!("{:.0}%", sim.0.mutation_rate * 100.0);
+    let energy_str = format!("{:.2}", sim.0.energy_cost);
     let world_w_str = format!("{}", sim.0.world_half_x * 2);
     let world_h_str = format!("{}", sim.0.world_half_y * 2);
     let tps_str = format!("{:.0}", 1.0 / time.timestep().as_secs_f64());
@@ -43,6 +54,7 @@ pub fn update_text(
                 InputKind::Lifespan => life_str.clone(),
                 InputKind::MaxOrganisms => max_str.clone(),
                 InputKind::Mutation => mut_str.clone(),
+                InputKind::EnergyCost => energy_str.clone(),
                 InputKind::WorldSizeX => world_w_str.clone(),
                 InputKind::WorldSizeY => world_h_str.clone(),
                 InputKind::Tps => tps_str.clone(),
