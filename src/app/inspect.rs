@@ -489,5 +489,7 @@ pub fn update_inspector_window(
                 }
             }
         }
+        last_id.0 = selected.id;
+        last_lineage_index.0 = lineage_index.0;
     }
 }
