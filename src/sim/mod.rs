@@ -112,7 +112,7 @@ impl Simulation {
             production_chance: 0.05,
             lifespan_multiplier: 50.0,
             max_organisms: 600,
-            mutation_rate: 0.08,
+            mutation_rate: 0.05,
             energy_cost: 0.3,
             world_half_x: half_x,
             world_half_y: half_y,

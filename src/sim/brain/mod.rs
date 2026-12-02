@@ -20,6 +20,7 @@ pub enum Op {
     SenseMouth,
     SenseEmpty,
     SenseDistance,
+    SenseWall,
     // Flow control
     IfFood,
     IfEnemy,
@@ -30,6 +31,7 @@ pub enum Op {
     IfCarryingFood,
     IfNearEdge,
     IfAlone,
+    IfWall,
     Jump,
     JumpBack,
     // Memory/State
@@ -43,17 +45,20 @@ pub enum Op {
     AimAtFood,
     AimAtEnemy,
     AimAtMouth,
+    AimAtWall,
     // Advanced actions
     Flee,
     ChaseFood,
     ChaseEnemy,
     TurnTowardFood,
     TurnTowardEnemy,
+    TurnTowardWall,
+    FleeWall,
 }
 
 impl Op {
     pub fn random(rng: &mut Rng) -> Self {
-        match rng.next_u64() % 37 {
+        match rng.next_u64() % 43 {
             0 => Op::Nop,
             1 => Op::MoveForward,
             2 => Op::MoveBackward,
@@ -66,31 +71,37 @@ impl Op {
             9 => Op::SenseMouth,
             10 => Op::SenseEmpty,
             11 => Op::SenseDistance,
-            12 => Op::IfFood,
-            13 => Op::IfEnemy,
-            14 => Op::IfMouth,
-            15 => Op::IfEmpty,
-            16 => Op::IfEnergyLow,
-            17 => Op::IfEnergyHigh,
-            18 => Op::IfCarryingFood,
-            19 => Op::IfNearEdge,
-            20 => Op::IfAlone,
-            21 => Op::Jump,
-            22 => Op::JumpBack,
-            23 => Op::SetMem,
-            24 => Op::GetMem,
-            25 => Op::IncMem,
-            26 => Op::DecMem,
-            27 => Op::StoreFoodDir,
-            28 => Op::RecallFoodDir,
-            29 => Op::AimAtFood,
-            30 => Op::AimAtEnemy,
-            31 => Op::AimAtMouth,
-            32 => Op::Flee,
-            33 => Op::ChaseFood,
-            34 => Op::ChaseEnemy,
-            35 => Op::TurnTowardFood,
-            36 => Op::TurnTowardEnemy,
+            12 => Op::SenseWall,
+            13 => Op::IfFood,
+            14 => Op::IfEnemy,
+            15 => Op::IfMouth,
+            16 => Op::IfEmpty,
+            17 => Op::IfEnergyLow,
+            18 => Op::IfEnergyHigh,
+            19 => Op::IfCarryingFood,
+            20 => Op::IfNearEdge,
+            21 => Op::IfAlone,
+            22 => Op::IfWall,
+            23 => Op::Jump,
+            24 => Op::JumpBack,
+            25 => Op::SetMem,
+            26 => Op::GetMem,
+            27 => Op::IncMem,
+            28 => Op::DecMem,
+            29 => Op::StoreFoodDir,
+            30 => Op::RecallFoodDir,
+            31 => Op::AimAtFood,
+            32 => Op::AimAtEnemy,
+            33 => Op::AimAtMouth,
+            34 => Op::AimAtWall,
+            35 => Op::Flee,
+            36 => Op::ChaseFood,
+            37 => Op::ChaseEnemy,
+            38 => Op::TurnTowardFood,
+            39 => Op::TurnTowardEnemy,
+            40 => Op::TurnTowardWall,
+            41 => Op::FleeWall,
+            42 => Op::Wait,
             _ => Op::Nop,
         }
     }
@@ -228,7 +239,7 @@ impl Brain {
         let op = self.program.instructions[self.pc];
         self.pc += 1;
 
-        let (food_dir, enemy_dir, mouth_dir) = self.sense_all(sim, org);
+        let (food_dir, enemy_dir, mouth_dir, wall_dir) = self.sense_all(sim, org);
 
         match op {
             Op::Nop => {}
@@ -241,6 +252,7 @@ impl Brain {
             Op::SenseEnemy => self.last_sense_result = enemy_dir.is_some(),
             Op::SenseMouth => self.last_sense_result = mouth_dir.is_some(),
             Op::SenseEmpty => self.last_sense_result = !food_dir.is_some() && !enemy_dir.is_some(),
+            Op::SenseWall => self.last_sense_result = wall_dir.is_some(),
             Op::IfFood => {
                 if !food_dir.is_some() {
                     self.pc = (self.pc + 1) % self.program.instructions.len();
@@ -258,6 +270,11 @@ impl Brain {
             }
             Op::IfEmpty => {
                 if food_dir.is_some() || enemy_dir.is_some() {
+                    self.pc = (self.pc + 1) % self.program.instructions.len();
+                }
+            }
+            Op::IfWall => {
+                if !wall_dir.is_some() {
                     self.pc = (self.pc + 1) % self.program.instructions.len();
                 }
             }
@@ -323,6 +340,11 @@ impl Brain {
                     return Some(Action::Aim(dir));
                 }
             }
+            Op::AimAtWall => {
+                if let Some(dir) = wall_dir {
+                    return Some(Action::Aim(dir));
+                }
+            }
             _ => {}
         }
         None
@@ -333,10 +355,11 @@ impl Brain {
         &self,
         sim: &crate::sim::Simulation,
         org: &crate::sim::organism::Organism,
-    ) -> (Option<(i32, i32)>, Option<(i32, i32)>, Option<(i32, i32)>) {
+    ) -> (Option<(i32, i32)>, Option<(i32, i32)>, Option<(i32, i32)>, Option<(i32, i32)>) {
         let mut food_dir = None;
         let mut enemy_dir = None;
         let mut mouth_dir = None;
+        let mut wall_dir = None;
         
         for ec in &org.genome.cells {
             if ec.kind != CellKind::Eye {
@@ -354,7 +377,11 @@ impl Brain {
                 }
                 let i = sim.idx(x, y);
                 let own = sim.owner[i];
-                if own != NO_OWNER {
+                if sim.walls[i] {
+                    if wall_dir.is_none() {
+                        wall_dir = Some((dx, dy));
+                    }
+                } else if own != NO_OWNER {
                     if own != org.id as u32 && enemy_dir.is_none() {
                         enemy_dir = Some((dx, dy));
                     }
@@ -365,15 +392,15 @@ impl Brain {
                         mouth_dir = Some((dx, dy));
                     }
                 }
-                if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() {
+                if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() && wall_dir.is_some() {
                     break;
                 }
             }
-            if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() {
+            if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() && wall_dir.is_some() {
                 break;
             }
         }
-        (food_dir, enemy_dir, mouth_dir)
+        (food_dir, enemy_dir, mouth_dir, wall_dir)
     }
 
     pub fn mutate(&mut self, rng: &mut Rng, _rate: f32) {

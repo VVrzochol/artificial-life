@@ -27,7 +27,7 @@ pub fn tick_vision(sim: &mut crate::sim::Simulation) {
 
         // Run brain for a few cycles per tick
         for _ in 0..4 {
-            let (food_dir, enemy_dir, mouth_dir) = sense_all(sim, org_id, org_x, org_y, &genome_cells);
+            let (food_dir, enemy_dir, mouth_dir, wall_dir) = sense_all(sim, org_id, org_x, org_y, &genome_cells);
 
             // Eye memory: store last known food direction
             if let Some((fdx, fdy)) = food_dir {
@@ -85,7 +85,10 @@ pub fn tick_vision(sim: &mut crate::sim::Simulation) {
                     brain.last_sense_result = mouth_dir.is_some();
                 }
                 crate::sim::brain::Op::SenseEmpty => {
-                    brain.last_sense_result = !effective_food_dir.is_some() && !enemy_dir.is_some();
+                    brain.last_sense_result = !effective_food_dir.is_some() && !enemy_dir.is_some() && !wall_dir.is_some();
+                }
+                crate::sim::brain::Op::SenseWall => {
+                    brain.last_sense_result = wall_dir.is_some();
                 }
                 crate::sim::brain::Op::IfFood => {
                     if !effective_food_dir.is_some() {
@@ -103,7 +106,12 @@ pub fn tick_vision(sim: &mut crate::sim::Simulation) {
                     }
                 }
                 crate::sim::brain::Op::IfEmpty => {
-                    if effective_food_dir.is_some() || enemy_dir.is_some() {
+                    if effective_food_dir.is_some() || enemy_dir.is_some() || wall_dir.is_some() {
+                        brain.pc = (brain.pc + 1) % brain.program.instructions.len();
+                    }
+                }
+                crate::sim::brain::Op::IfWall => {
+                    if !wall_dir.is_some() {
                         brain.pc = (brain.pc + 1) % brain.program.instructions.len();
                     }
                 }
@@ -168,6 +176,12 @@ pub fn tick_vision(sim: &mut crate::sim::Simulation) {
                 }
                 crate::sim::brain::Op::AimAtMouth => {
                     if let Some(dir) = mouth_dir {
+                        sim.organisms[oi].move_dir = dir;
+                        sim.organisms[oi].move_count = 0;
+                    }
+                }
+                crate::sim::brain::Op::AimAtWall => {
+                    if let Some(dir) = wall_dir {
                         sim.organisms[oi].move_dir = dir;
                         sim.organisms[oi].move_count = 0;
                     }
@@ -239,6 +253,20 @@ pub fn tick_vision(sim: &mut crate::sim::Simulation) {
                         }
                     }
                 }
+                crate::sim::brain::Op::TurnTowardWall => {
+                    if let Some((wdx, wdy)) = wall_dir {
+                        let cur = sim.organisms[oi].move_dir;
+                        if cur != (wdx, wdy) {
+                            let _ = rotate_org_idx(sim, oi, 1, half_x, half_y, size_x);
+                        }
+                    }
+                }
+                crate::sim::brain::Op::FleeWall => {
+                    if let Some(dir) = wall_dir {
+                        sim.organisms[oi].move_dir = opposite_dir(dir);
+                        sim.organisms[oi].move_count = 0;
+                    }
+                }
             }
         }
 
@@ -253,10 +281,11 @@ fn sense_all(
     org_x: i32,
     org_y: i32,
     genome_cells: &[crate::sim::cell::BodyCell],
-) -> (Option<(i32, i32)>, Option<(i32, i32)>, Option<(i32, i32)>) {
+) -> (Option<(i32, i32)>, Option<(i32, i32)>, Option<(i32, i32)>, Option<(i32, i32)>) {
     let mut food_dir = None;
     let mut enemy_dir = None;
     let mut mouth_dir = None;
+    let mut wall_dir = None;
 
     for ec in genome_cells {
         if ec.kind != crate::sim::cell::CellKind::Eye {
@@ -274,7 +303,11 @@ fn sense_all(
             }
             let i = sim.idx(x, y);
             let own = sim.owner[i];
-            if own != NO_OWNER {
+            if sim.walls[i] {
+                if wall_dir.is_none() {
+                    wall_dir = Some((dx, dy));
+                }
+            } else if own != NO_OWNER {
                 if own != org_id as u32 && enemy_dir.is_none() {
                     enemy_dir = Some((dx, dy));
                 }
@@ -285,15 +318,15 @@ fn sense_all(
                     mouth_dir = Some((dx, dy));
                 }
             }
-            if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() {
+            if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() && wall_dir.is_some() {
                 break;
             }
         }
-        if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() {
+        if food_dir.is_some() && enemy_dir.is_some() && mouth_dir.is_some() && wall_dir.is_some() {
             break;
         }
     }
-    (food_dir, enemy_dir, mouth_dir)
+    (food_dir, enemy_dir, mouth_dir, wall_dir)
 }
 
 fn rotate_org_idx(
