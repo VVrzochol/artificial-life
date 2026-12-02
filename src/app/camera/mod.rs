@@ -1,4 +1,6 @@
-﻿use bevy::input::mouse::{MouseMotion, MouseWheel};
+//! Camera2d setup, zoom, and pan systems.
+
+use bevy::input::mouse::{MouseMotion, MouseWheel};
 use bevy::prelude::*;
 
 const ZOOM_MIN: f32 = 0.1;

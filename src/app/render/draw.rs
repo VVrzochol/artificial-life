@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::app::grid::CELL_SIZE;
-use crate::app::SimWorld;
+use crate::app::render::grid::CELL_SIZE;
+use crate::app::core::SimWorld;
 
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
 pub enum DrawMode {

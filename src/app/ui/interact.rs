@@ -3,7 +3,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
-use crate::app::draw::{DrawMode, DrawState};
+use crate::app::render::draw::{DrawMode, DrawState};
 use crate::app::ui::actions::{apply_action, UiAction};
 use crate::app::ui::components::*;
 use crate::app::ui::input::{FocusedInput, InputKind, apply_text_value};
@@ -26,11 +26,12 @@ pub fn interact(
     speed_sliders: Query<(&Interaction, &RelativeCursorPosition), (With<SpeedSlider>, Without<BrushSizeSlider>)>,
     brush_sliders: Query<(&Interaction, &RelativeCursorPosition), (With<BrushSizeSlider>, Without<SpeedSlider>)>,
     mut time: ResMut<Time<Fixed>>,
-    mut sim: ResMut<crate::app::SimWorld>,
+    mut sim: ResMut<crate::app::core::SimWorld>,
     mut draw: ResMut<DrawState>,
     mut focused: ResMut<FocusedInput>,
     mut input_texts: Query<(&InputFieldText, &mut Text), Without<BrushSizeText>>,
     mut brush_text: Query<&mut Text, (With<BrushSizeText>, Without<InputFieldText>)>,
+    mut grid_popup_open: ResMut<GridPopupOpen>,
 ) {
     // Check current hover/press state across ALL UI elements (not just changed ones)
     // so ui_blocked stays true while mouse is held over UI, not just on the press frame.
@@ -56,7 +57,11 @@ pub fn interact(
             Interaction::Pressed => {
                 ui_hovered = true;
                 *bg = BackgroundColor(Color::srgb(0.4, 0.4, 0.5));
-                apply_action(*action, &mut sim.0);
+                if *action == UiAction::ShowGrid {
+                    grid_popup_open.0 = !grid_popup_open.0;
+                } else {
+                    apply_action(*action, &mut sim.0);
+                }
             }
             Interaction::Hovered => {
                 ui_hovered = true;

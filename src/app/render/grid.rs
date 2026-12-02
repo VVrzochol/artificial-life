@@ -1,10 +1,10 @@
-﻿pub const CELL_SIZE: f32 = 16.0;
+pub const CELL_SIZE: f32 = 16.0;
 const COLOR: bevy::prelude::Color = bevy::prelude::Color::srgb(0.2, 0.22, 0.25);
 const AXIS_COLOR: bevy::prelude::Color = bevy::prelude::Color::srgb(0.35, 0.38, 0.42);
 
 use bevy::prelude::*;
 
-pub fn draw(sim: Res<crate::app::SimWorld>, mut gizmos: Gizmos) {
+pub fn draw(sim: Res<crate::app::core::SimWorld>, mut gizmos: Gizmos) {
     let half_x = sim.0.world_half_x;
     let half_y = sim.0.world_half_y;
     let extent_x = half_x as f32 * CELL_SIZE;

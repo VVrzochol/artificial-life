@@ -1,8 +1,11 @@
-﻿use bevy::prelude::*;
+//! RenderCell / EyePupil components, RenderPool / PupilPool resources, and organism drawing.
+
+use bevy::prelude::*;
 use bevy::ecs::system::ParamSet;
 
-use crate::app::grid::CELL_SIZE;
-use crate::app::SimWorld;
+use crate::app::render::grid::CELL_SIZE;
+use crate::app::core::SimWorld;
+use crate::app::render::draw::{DrawMode, DrawState};
 use crate::sim::cell::CellKind;
 
 #[derive(Component)]
@@ -31,11 +34,9 @@ pub fn draw(
         Query<(&mut Sprite, &mut Transform, &mut Visibility), With<EyePupil>>,
     )>,
     sim: Res<SimWorld>,
-    draw: Res<crate::app::draw::DrawState>,
+    draw: Res<DrawState>,
 ) {
-    if draw.mode == crate::app::draw::DrawMode::Pointer
-        && pool.drawn_step == Some(sim.0.step)
-    {
+    if draw.mode == DrawMode::Pointer && pool.drawn_step == Some(sim.0.step) {
         return;
     }
     pool.drawn_step = Some(sim.0.step);
@@ -143,69 +144,31 @@ fn place_pupil(
     i: &mut usize,
     x: i32,
     y: i32,
-    dir: u8,
+    _dir: u8,
 ) {
+    // Main simulation: eyes render as plain white squares, no pupil slit.
+    // The slit is kept only in the editor grid and inspector panel.
     let cell_pos = Vec3::new((x as f32 + 0.5) * CELL_SIZE, (y as f32 + 0.5) * CELL_SIZE, 1.1);
-    let sub_size = (CELL_SIZE - 1.0) / 3.0;
+    let sub_size = (CELL_SIZE - 1.0) / 2.0;
 
-    // 3x3 pattern for "looking up": pupils at top-middle and center
-    // py=0 is top row, py=2 is bottom row (flipped for Bevy)
-    let pattern_up = [
-        (0, 0, false), (1, 0, true),  (2, 0, false),
-        (0, 1, false), (1, 1, true),  (2, 1, false),
-        (0, 2, false), (1, 2, false), (2, 2, false),
-    ];
-
-    // Rotate pattern based on direction
-    // Up has pupils at center (1,1) and top-middle (1,0)
-    // Right (90° CW): center (1,1) and right-middle (2,1)
-    // Down (180°): center (1,1) and bottom-middle (1,2)
-    // Left (270° CW): center (1,1) and left-middle (0,1)
-    let pattern: [(i32, i32, bool); 9] = match dir % 4 {
-        0 => pattern_up, // up: center + top-middle
-        1 => [ // right: center + right-middle
-            (0, 0, false), (1, 0, false), (2, 0, false),
-            (0, 1, false), (1, 1, true),  (2, 1, true),
-            (0, 2, false), (1, 2, false), (2, 2, false),
-        ],
-        2 => [ // down: center + bottom-middle
-            (0, 0, false), (1, 0, false), (2, 0, false),
-            (0, 1, false), (1, 1, true),  (2, 1, false),
-            (0, 2, false), (1, 2, true),  (2, 2, false),
-        ],
-        _ => [ // left: center + left-middle
-            (0, 0, false), (1, 0, false), (2, 0, false),
-            (0, 1, true),  (1, 1, true),  (2, 1, false),
-            (0, 2, false), (1, 2, false), (2, 2, false),
-        ],
-    };
-
-    for (px, py, is_pupil) in pattern {
-        if !is_pupil { continue; }
-        
-        let offset_x = (px as f32 - 1.0) * sub_size;
-        let offset_y = (1.0 - py as f32) * sub_size; // y flipped for Bevy coords
-        let pupil_pos = Vec3::new(cell_pos.x + offset_x, cell_pos.y + offset_y, cell_pos.z);
-
-        if *i < pool.entities.len() {
-            let e = pool.entities[*i];
-            if let Ok((mut sprite, mut tf, mut vis)) = q.get_mut(e) {
-                sprite.color = Color::srgb(0.1, 0.1, 0.1);
-                tf.translation = pupil_pos;
-                tf.scale = Vec3::new(1.0, 1.0, 1.0);
-                tf.rotation = Quat::IDENTITY;
-                sprite.custom_size = Some(Vec2::splat(sub_size));
-                *vis = Visibility::Inherited;
-            } else {
-                let e = spawn_pupil(commands, pupil_pos, sub_size);
-                pool.entities[*i] = e;
-            }
+    if *i < pool.entities.len() {
+        let e = pool.entities[*i];
+        if let Ok((mut sprite, mut tf, mut vis)) = q.get_mut(e) {
+            sprite.color = Color::srgb(0.1, 0.1, 0.1);
+            tf.translation = cell_pos;
+            tf.scale = Vec3::new(1.0, 1.0, 1.0);
+            tf.rotation = Quat::IDENTITY;
+            sprite.custom_size = Some(Vec2::splat(sub_size * 0.9));
+            *vis = Visibility::Hidden;
         } else {
-            let e = spawn_pupil(commands, pupil_pos, sub_size);
-            pool.entities.push(e);
+            let e = spawn_pupil(commands, cell_pos, sub_size * 0.9);
+            pool.entities[*i] = e;
         }
-        *i += 1;
+    } else {
+        let e = spawn_pupil(commands, cell_pos, sub_size * 0.9);
+        pool.entities.push(e);
     }
+    *i += 1;
 }
 
 fn spawn_cell(commands: &mut Commands, pos: Vec3, color: Color) -> Entity {

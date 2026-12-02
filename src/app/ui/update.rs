@@ -1,13 +1,14 @@
 use bevy::prelude::*;
 
-use crate::app::draw::DrawMode;
+use crate::app::core::SimWorld;
+use crate::app::render::draw::{DrawMode, DrawState};
 use crate::app::ui::components::*;
 use crate::app::ui::input::{FocusedInput, InputKind};
 pub fn update_text(
     time: Res<Time<Fixed>>,
-    sim: Res<crate::app::SimWorld>,
+    sim: Res<SimWorld>,
     focused: Res<FocusedInput>,
-    draw: Res<crate::app::draw::DrawState>,
+    draw: Res<DrawState>,
     mut step_text: Query<&mut Text, (With<StepText>, Without<InputFieldText>, Without<PauseText>, Without<MultiMutText>, Without<DrawModeText>, Without<BrushSizeText>)>,
     mut pause_text: Query<
         &mut Text,

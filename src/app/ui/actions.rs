@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::sim::Simulation;
 
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, PartialEq)]
 pub enum UiAction {
     TogglePause,
     Reset,
@@ -23,6 +23,7 @@ pub enum UiAction {
     WorldSizeYUp,
     ToggleMultiMut,
     Step,
+    ShowGrid,
 }
 
 pub fn apply_action(action: UiAction, sim: &mut Simulation) {
@@ -46,5 +47,6 @@ pub fn apply_action(action: UiAction, sim: &mut Simulation) {
         UiAction::WorldSizeYUp => sim.resize_world(sim.world_half_x, (sim.world_half_y + 5).min(500)),
         UiAction::ToggleMultiMut => sim.multiple_mutations = !sim.multiple_mutations,
         UiAction::Step => sim.tick(),
+        UiAction::ShowGrid => {}
     }
 }

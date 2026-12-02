@@ -1,22 +1,14 @@
+//! Inspector panel rendering: stats popup, body visualization, lineage navigation.
+
 use std::collections::HashMap;
+
 use bevy::prelude::*;
-use bevy::window::PrimaryWindow;
 
-use crate::app::draw::{DrawMode, DrawState};
-use crate::app::grid::CELL_SIZE;
-use crate::app::SimWorld;
-use crate::app::ui::components::{BrushSizeText, DrawModeText, InputFieldText, MultiMutText, PauseText, StepText};
+use crate::app::core::SimWorld;
+use crate::app::ui::components::{
+    BrushSizeText, DrawModeText, InputFieldText, MultiMutText, PauseText, StepText,
+};
 use crate::sim::{BodyCell, CellKind};
-
-#[derive(Resource, Default)]
-pub struct SelectedOrganism {
-    pub id: Option<u64>,
-}
-
-#[derive(Resource, Default)]
-pub struct OutlineEntities {
-    pub entities: Vec<Entity>,
-}
 
 #[derive(Resource, Default)]
 pub struct InspectorChildren {
@@ -52,112 +44,9 @@ pub struct InspectorPanel;
 #[derive(Component)]
 pub struct InspectorText;
 
-pub fn setup_inspect(mut commands: Commands) {
-    commands.init_resource::<SelectedOrganism>();
-    commands.init_resource::<OutlineEntities>();
-    commands.init_resource::<InspectorChildren>();
-    commands.init_resource::<InspectorLastId>();
-    commands.init_resource::<LineageViewIndex>();
-    commands.init_resource::<InspectorStatsText>();
-    commands.init_resource::<InspectorBrainTexts>();
-    commands.init_resource::<AncestorBodies>();
-    commands.init_resource::<LineageLastIndex>();
-    commands.init_resource::<InspectorWindow>();
-    commands.init_resource::<InspectorBody>();
-}
-
-pub fn handle_click(
-    mouse: Res<ButtonInput<MouseButton>>,
-    window_q: Query<&Window, With<PrimaryWindow>>,
-    camera_q: Query<(&Camera, &GlobalTransform)>,
-    mut sim: ResMut<SimWorld>,
-    mut selected: ResMut<SelectedOrganism>,
-    draw: Res<DrawState>,
-    ui_interactions: Query<&Interaction, With<Button>>,
-) {
-    if draw.mode != DrawMode::Pointer {
-        return;
-    }
-    if draw.ui_blocked {
-        return;
-    }
-    // Block clicks when cursor is over any UI button/input/slider
-    for interaction in &ui_interactions {
-        if matches!(interaction, Interaction::Hovered | Interaction::Pressed) {
-            return;
-        }
-    }
-    if !mouse.just_pressed(MouseButton::Left) {
-        return;
-    }
-    let Ok(window) = window_q.single() else { return; };
-    let Some(cursor) = window.cursor_position() else { return; };
-    let Ok((camera, cam_tf)) = camera_q.single() else { return; };
-    let Ok(world_pos) = camera.viewport_to_world_2d(cam_tf, cursor) else { return; };
-
-    let gx = (world_pos.x / CELL_SIZE).floor() as i32;
-    let gy = (world_pos.y / CELL_SIZE).floor() as i32;
-
-    let mut found = None;
-    for org in sim.0.organisms() {
-        for cell in &org.genome.cells {
-            if org.x + cell.dx == gx && org.y + cell.dy == gy {
-                found = Some(org.id);
-                break;
-            }
-        }
-        if found.is_some() { break; }
-    }
-    if let Some(fid) = found {
-        selected.id = Some(fid);
-        sim.0.paused = true;
-        #[cfg(feature = "debug")]
-        eprintln!("[DEBUG] Selected organism {}", fid);
-    } else {
-        selected.id = None;
-        #[cfg(feature = "debug")]
-        eprintln!("[DEBUG] Deselected (click on empty space)");
-    }
-}
-
-pub fn draw_outline(
-    mut commands: Commands,
-    sim: Res<SimWorld>,
-    selected: Res<SelectedOrganism>,
-    mut outline: ResMut<OutlineEntities>,
-) {
-    for e in outline.entities.drain(..) {
-        commands.entity(e).despawn();
-    }
-    let Some(id) = selected.id else { return; };
-    let Some(org) = sim.0.organisms().iter().find(|o| o.id == id) else { return; };
-    let cells: Vec<(i32, i32)> = org.genome.cells.iter().map(|c| (org.x + c.dx, org.y + c.dy)).collect();
-    let t = 6.0;
-    for &(cx_i, cy_i) in &cells {
-        let cx = (cx_i as f32 + 0.5) * CELL_SIZE;
-        let cy = (cy_i as f32 + 0.5) * CELL_SIZE;
-        if !cells.contains(&(cx_i, cy_i + 1)) {
-            let e = commands.spawn((Sprite { color: Color::srgb(1.0,1.0,0.0), custom_size: Some(Vec2::new(CELL_SIZE + 2.0, t)), ..default() }, Transform::from_translation(Vec3::new(cx, cy + CELL_SIZE/2.0, 1.1)))).id();
-            outline.entities.push(e);
-        }
-        if !cells.contains(&(cx_i, cy_i - 1)) {
-            let e = commands.spawn((Sprite { color: Color::srgb(1.0,1.0,0.0), custom_size: Some(Vec2::new(CELL_SIZE + 2.0, t)), ..default() }, Transform::from_translation(Vec3::new(cx, cy - CELL_SIZE/2.0, 1.1)))).id();
-            outline.entities.push(e);
-        }
-        if !cells.contains(&(cx_i - 1, cy_i)) {
-            let e = commands.spawn((Sprite { color: Color::srgb(1.0,1.0,0.0), custom_size: Some(Vec2::new(t, CELL_SIZE + 2.0)), ..default() }, Transform::from_translation(Vec3::new(cx - CELL_SIZE/2.0, cy, 1.1)))).id();
-            outline.entities.push(e);
-        }
-        if !cells.contains(&(cx_i + 1, cy_i)) {
-            let e = commands.spawn((Sprite { color: Color::srgb(1.0,1.0,0.0), custom_size: Some(Vec2::new(t, CELL_SIZE + 2.0)), ..default() }, Transform::from_translation(Vec3::new(cx + CELL_SIZE/2.0, cy, 1.1)))).id();
-            outline.entities.push(e);
-        }
-    }
-}
-
 pub fn update_inspector_window(
     sim: Res<SimWorld>,
-    mut selected: ResMut<SelectedOrganism>,
+    mut selected: ResMut<crate::app::inspect::SelectedOrganism>,
     mut last_id: ResMut<InspectorLastId>,
     mut last_lineage_index: ResMut<LineageLastIndex>,
     mut stats_text: ResMut<InspectorStatsText>,
@@ -167,7 +56,17 @@ pub fn update_inspector_window(
     mut body: ResMut<InspectorBody>,
     mut lineage_index: ResMut<LineageViewIndex>,
     mut commands: Commands,
-    mut text_q: Query<&mut Text, (Without<InputFieldText>, Without<BrushSizeText>, Without<DrawModeText>, Without<StepText>, Without<PauseText>, Without<MultiMutText>)>,
+    mut text_q: Query<
+        &mut Text,
+        (
+            Without<InputFieldText>,
+            Without<BrushSizeText>,
+            Without<DrawModeText>,
+            Without<StepText>,
+            Without<PauseText>,
+            Without<MultiMutText>,
+        ),
+    >,
     keys: Res<ButtonInput<KeyCode>>,
 ) {
     // Always process key input first so navigation works even on early-return frames
@@ -287,7 +186,7 @@ pub fn update_inspector_window(
         let instr_lines = org.brain.program.instructions.len() as f32;
         let text_lines = 8.0 + instr_lines;
         let text_h = text_lines * 16.0;
-        let h = (20.0 + text_h + 24.0).clamp(120.0, 800.0);
+        let h = (20.0f32 + text_h + 24.0f32).clamp(120.0f32, 800.0f32);
         let window_entity = commands.spawn((
             Node {
                 position_type: PositionType::Absolute,
@@ -497,50 +396,50 @@ pub fn update_inspector_window(
             commands.entity(body_entity).add_child(e);
             children.entities.push(e);
 
-                if c.kind == crate::sim::cell::CellKind::Eye {
-                    let cell_cx = x as f32 * cell_size + cell_size / 2.0;
-                    let cell_cy = y as f32 * cell_size + cell_offset_y + cell_size / 2.0;
-                    let sub_size = cell_size / 3.0;
-                    let pattern_up = [
-                        (0, 0, false), (1, 0, true),  (2, 0, false),
-                        (0, 1, false), (1, 1, true),  (2, 1, false),
+            if c.kind == crate::sim::cell::CellKind::Eye {
+                let cell_cx = x as f32 * cell_size + cell_size / 2.0;
+                let cell_cy = y as f32 * cell_size + cell_offset_y + cell_size / 2.0;
+                let sub_size = cell_size / 3.0;
+                let pattern_up = [
+                    (0, 0, false), (1, 0, true),  (2, 0, false),
+                    (0, 1, false), (1, 1, true),  (2, 1, false),
+                    (0, 2, false), (1, 2, false), (2, 2, false),
+                ];
+                let pattern: [(i32, i32, bool); 9] = match c.dir % 4 {
+                    0 => pattern_up,
+                    1 => [
+                        (0, 0, false), (1, 0, false), (2, 0, false),
+                        (0, 1, false), (1, 1, true),  (2, 1, true),
                         (0, 2, false), (1, 2, false), (2, 2, false),
-                    ];
-                    let pattern: [(i32, i32, bool); 9] = match c.dir % 4 {
-                        0 => pattern_up,
-                        1 => [
-                            (0, 0, false), (1, 0, false), (2, 0, false),
-                            (0, 1, false), (1, 1, true),  (2, 1, true),
-                            (0, 2, false), (1, 2, false), (2, 2, false),
-                        ],
-                        2 => [
-                            (0, 0, false), (1, 0, false), (2, 0, false),
-                            (0, 1, false), (1, 1, true),  (2, 1, false),
-                            (0, 2, false), (1, 2, true),  (2, 2, false),
-                        ],
-                        _ => [
-                            (0, 0, false), (1, 0, false), (2, 0, false),
-                            (0, 1, true),  (1, 1, true),  (2, 1, false),
-                            (0, 2, false), (1, 2, false), (2, 2, false),
-                        ],
-                    };
-                    for (px, py, is_pupil) in pattern {
-                        if !is_pupil { continue; }
-                        let offset_x = (px as f32 - 1.0) * sub_size;
-                        let offset_y = (py as f32 - 1.0) * sub_size;
-                        let pupil_e = commands.spawn((
-                            Node {
-                                position_type: PositionType::Absolute,
-                                left: Val::Px(cell_cx + offset_x - sub_size / 2.0),
-                                top: Val::Px(cell_cy + offset_y - sub_size / 2.0),
-                                width: Val::Px(sub_size),
-                                height: Val::Px(sub_size),
-                                ..default()
-                            },
-                            BackgroundColor(Color::BLACK),
-                        )).id();
-                        commands.entity(body_entity).add_child(pupil_e);
-                        children.entities.push(pupil_e);
+                    ],
+                    2 => [
+                        (0, 0, false), (1, 0, false), (2, 0, false),
+                        (0, 1, false), (1, 1, true),  (2, 1, false),
+                        (0, 2, false), (1, 2, true),  (2, 2, false),
+                    ],
+                    _ => [
+                        (0, 0, false), (1, 0, false), (2, 0, false),
+                        (0, 1, true),  (1, 1, true),  (2, 1, false),
+                        (0, 2, false), (1, 2, false), (2, 2, false),
+                    ],
+                };
+                for (px, py, is_pupil) in pattern {
+                    if !is_pupil { continue; }
+                    let offset_x = (px as f32 - 1.0) * sub_size;
+                    let offset_y = (py as f32 - 1.0) * sub_size;
+                    let pupil_e = commands.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(cell_cx + offset_x - sub_size / 2.0),
+                            top: Val::Px(cell_cy + offset_y - sub_size / 2.0),
+                            width: Val::Px(sub_size),
+                            height: Val::Px(sub_size),
+                            ..default()
+                        },
+                        BackgroundColor(Color::BLACK),
+                    )).id();
+                    commands.entity(body_entity).add_child(pupil_e);
+                    children.entities.push(pupil_e);
                 }
             }
         }
